@@ -96,6 +96,47 @@ func TestRequireRole_RejectsMissingToken_With401(t *testing.T) {
 	}
 }
 
+func TestRequireRole_MissingLocal_Returns403WithoutPanic(t *testing.T) {
+	mgr := jwt.NewJWTManager("test-secret", 1)
+	app := fiber.New()
+	mw := NewAuthMiddleware(mgr)
+	// No Authenticate before RequireRole: user_rol local is missing.
+	app.Use(mw.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"))
+	app.Get("/", func(c *fiber.Ctx) error {
+		return c.Status(fiber.StatusOK).JSON(fiber.Map{"ok": true})
+	})
+
+	resp, err := app.Test(newTestRequest(""))
+	if err != nil {
+		t.Fatalf("app.Test: %v", err)
+	}
+	if resp.StatusCode != fiber.StatusForbidden {
+		t.Fatalf("missing user_rol local should yield 403, got status %d", resp.StatusCode)
+	}
+}
+
+func TestRequireRole_NonStringLocal_Returns403WithoutPanic(t *testing.T) {
+	mgr := jwt.NewJWTManager("test-secret", 1)
+	app := fiber.New()
+	mw := NewAuthMiddleware(mgr)
+	app.Use(func(c *fiber.Ctx) error {
+		c.Locals("user_rol", 12345)
+		return c.Next()
+	})
+	app.Use(mw.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"))
+	app.Get("/", func(c *fiber.Ctx) error {
+		return c.Status(fiber.StatusOK).JSON(fiber.Map{"ok": true})
+	})
+
+	resp, err := app.Test(newTestRequest(""))
+	if err != nil {
+		t.Fatalf("app.Test: %v", err)
+	}
+	if resp.StatusCode != fiber.StatusForbidden {
+		t.Fatalf("non-string user_rol local should yield 403, got status %d", resp.StatusCode)
+	}
+}
+
 // newTestRequest builds a Fiber test request with an optional Bearer token.
 func newTestRequest(token string) *http.Request {
 	var header string

@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 	"log"
 	"time"
@@ -14,13 +15,32 @@ import (
 	"cong-alameda-backend/internal/services"
 )
 
-type VisitaHandler struct {
-	visitaService *services.VisitaService
-	casaService   *services.CasaService
-	userService   *services.UserService
+// Minimal service contracts used by VisitaHandler; concrete services satisfy them.
+type visitaServiceAPI interface {
+	List(ctx context.Context, casaID *uuid.UUID, estado string, page, limit int) ([]*models.Visita, int, error)
+	GetDetail(ctx context.Context, id uuid.UUID) (*models.VisitaDetail, error)
+	GetVisitasPorVisitante(ctx context.Context, visitanteID uuid.UUID) ([]*models.Visita, error)
+	Create(ctx context.Context, visita *models.Visita) (*models.Visita, error)
+	Update(ctx context.Context, id uuid.UUID, updates map[string]interface{}) (*models.Visita, error)
+	Delete(ctx context.Context, id uuid.UUID) error
+	GetStats(ctx context.Context) (*services.VisitaStats, error)
 }
 
-func NewVisitaHandler(visitaService *services.VisitaService, casaService *services.CasaService, userService *services.UserService) *VisitaHandler {
+type casaServiceAPI interface {
+	GetByID(ctx context.Context, id uuid.UUID) (*models.Casa, error)
+}
+
+type userServiceAPI interface {
+	GetByID(ctx context.Context, id uuid.UUID) (*models.User, error)
+}
+
+type VisitaHandler struct {
+	visitaService visitaServiceAPI
+	casaService   casaServiceAPI
+	userService   userServiceAPI
+}
+
+func NewVisitaHandler(visitaService visitaServiceAPI, casaService casaServiceAPI, userService userServiceAPI) *VisitaHandler {
 	return &VisitaHandler{
 		visitaService: visitaService,
 		casaService:   casaService,
@@ -45,12 +65,39 @@ func (h *VisitaHandler) List(c *fiber.Ctx) error {
 		}
 	}
 
-	visitas, total, err := h.visitaService.List(c.Context(), casaID, filter.Estado, filter.Page, filter.Limit)
-	if err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(dto.ErrorResponse{
-			Error:   "internal_error",
-			Message: "Error al obtener las visitas",
-		})
+	var (
+		visitas []*models.Visita
+		total   int
+		err     error
+	)
+
+	// VISITANTE only sees visitas where they are one of the assigned visitors.
+	if role, _ := c.Locals("user_rol").(string); role == string(models.RolVisitante) {
+		userIDStr, _ := c.Locals("user_id").(string)
+		userID, parseErr := uuid.Parse(userIDStr)
+		if parseErr != nil {
+			return c.Status(fiber.StatusForbidden).JSON(dto.ErrorResponse{
+				Error:   "forbidden",
+				Message: "No tienes permiso para acceder a este recurso",
+			})
+		}
+		own, ownErr := h.visitaService.GetVisitasPorVisitante(c.Context(), userID)
+		if ownErr != nil {
+			return c.Status(fiber.StatusInternalServerError).JSON(dto.ErrorResponse{
+				Error:   "internal_error",
+				Message: "Error al obtener las visitas",
+			})
+		}
+		total = len(own)
+		visitas = paginateVisitas(own, filter.Page, filter.Limit)
+	} else {
+		visitas, total, err = h.visitaService.List(c.Context(), casaID, filter.Estado, filter.Page, filter.Limit)
+		if err != nil {
+			return c.Status(fiber.StatusInternalServerError).JSON(dto.ErrorResponse{
+				Error:   "internal_error",
+				Message: "Error al obtener las visitas",
+			})
+		}
 	}
 
 	// Convert to response DTOs
@@ -65,9 +112,9 @@ func (h *VisitaHandler) List(c *fiber.Ctx) error {
 				CalleSecundaria: casa.CalleSecundaria,
 				Sector:          casa.Sector,
 				Referencia:      casa.Referencia,
-				Latitud:        casa.Latitud,
-				Longitud:       casa.Longitud,
-				FotoURL:       casa.FotoURL,
+				Latitud:         casa.Latitud,
+				Longitud:        casa.Longitud,
+				FotoURL:         casa.FotoURL,
 			}
 		}
 		// Fetch visitor names
@@ -88,6 +135,25 @@ func (h *VisitaHandler) List(c *fiber.Ctx) error {
 		Data:  data,
 		Total: total,
 	})
+}
+
+// paginateVisitas applies page/limit pagination in memory.
+func paginateVisitas(items []*models.Visita, page, limit int) []*models.Visita {
+	if page < 1 {
+		page = 1
+	}
+	if limit < 1 {
+		limit = 20
+	}
+	start := (page - 1) * limit
+	if start >= len(items) {
+		return []*models.Visita{}
+	}
+	end := start + limit
+	if end > len(items) {
+		end = len(items)
+	}
+	return items[start:end]
 }
 
 func (h *VisitaHandler) visitaToResponse(v *models.Visita) dto.VisitaResponse {
@@ -135,6 +201,18 @@ func (h *VisitaHandler) GetByID(c *fiber.Ctx) error {
 			Error:   "internal_error",
 			Message: "Error al obtener la visita",
 		})
+	}
+
+	// VISITANTE can only access visitas where they are an assigned visitor.
+	if role, _ := c.Locals("user_rol").(string); role == string(models.RolVisitante) {
+		userIDStr, _ := c.Locals("user_id").(string)
+		userID, parseErr := uuid.Parse(userIDStr)
+		if parseErr != nil || (detail.Visita.Visitante1ID != userID && detail.Visita.Visitante2ID != userID) {
+			return c.Status(fiber.StatusForbidden).JSON(dto.ErrorResponse{
+				Error:   "forbidden",
+				Message: "No tienes permiso para acceder a este recurso",
+			})
+		}
 	}
 
 	// Convert detail
@@ -321,9 +399,9 @@ func (h *VisitaHandler) Update(c *fiber.Ctx) error {
 			CalleSecundaria: casa.CalleSecundaria,
 			Sector:          casa.Sector,
 			Referencia:      casa.Referencia,
-			Latitud:        casa.Latitud,
-			Longitud:       casa.Longitud,
-			FotoURL:       casa.FotoURL,
+			Latitud:         casa.Latitud,
+			Longitud:        casa.Longitud,
+			FotoURL:         casa.FotoURL,
 		}
 	}
 

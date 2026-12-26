@@ -59,11 +59,12 @@ func (m *AuthMiddleware) Authenticate() fiber.Handler {
 // RequireRole checks if user has the required role
 func (m *AuthMiddleware) RequireRole(roles ...string) fiber.Handler {
 	return func(c *fiber.Ctx) error {
-		userRol := c.Locals("user_rol").(string)
-
-		for _, role := range roles {
-			if userRol == role {
-				return c.Next()
+		userRol, ok := c.Locals("user_rol").(string)
+		if ok {
+			for _, role := range roles {
+				if userRol == role {
+					return c.Next()
+				}
 			}
 		}
 

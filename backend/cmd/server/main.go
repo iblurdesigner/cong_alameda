@@ -181,11 +181,14 @@ func main() {
 	// Auth protected routes
 	protected.Get("/auth/me", authHandler.GetCurrentUser)
 
+	// Read access roles for operational modules.
+	readRoles := []string{"SUPER_ADMIN", "SUPERINTENDENTE", "ANCIANO"}
+
 	// Casa routes
 	casas := protected.Group("/casas")
-	casas.Get("/", casaHandler.List)
-	casas.Get("/sectores", casaHandler.GetSectores)
-	casas.Get("/:id", casaHandler.GetByID)
+	casas.Get("/", authMiddleware.RequireRole(readRoles...), casaHandler.List)
+	casas.Get("/sectores", authMiddleware.RequireRole(readRoles...), casaHandler.GetSectores)
+	casas.Get("/:id", authMiddleware.RequireRole(readRoles...), casaHandler.GetByID)
 	casas.Post("/", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"), casaHandler.Create)
 	casas.Put("/:id", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"), casaHandler.Update)
 	casas.Post("/:id/foto", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"), casaHandler.UploadFoto)
@@ -193,9 +196,9 @@ func main() {
 
 	// Visita routes
 	visitas := protected.Group("/visitas")
-	visitas.Get("/", visitaHandler.List)
+	visitas.Get("/", authMiddleware.RequireRole("SUPER_ADMIN", "SUPERINTENDENTE", "ANCIANO", "VISITANTE"), visitaHandler.List)
 	visitas.Get("/stats", visitaHandler.GetStats)
-	visitas.Get("/:id", visitaHandler.GetByID)
+	visitas.Get("/:id", authMiddleware.RequireRole("SUPER_ADMIN", "SUPERINTENDENTE", "ANCIANO", "VISITANTE"), visitaHandler.GetByID)
 	visitas.Post("/", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"), visitaHandler.Create)
 	visitas.Put("/:id", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"), visitaHandler.Update)
 	visitas.Delete("/:id", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"), visitaHandler.Delete)
@@ -208,17 +211,17 @@ func main() {
 
 	// User routes
 	users := protected.Group("/users")
-	users.Get("/", userHandler.List)
-	users.Get("/visitantes", userHandler.GetVisitantes)
-	users.Get("/:id", userHandler.GetByID)
+	users.Get("/", authMiddleware.RequireRole(readRoles...), userHandler.List)
+	users.Get("/visitantes", authMiddleware.RequireRole(readRoles...), userHandler.GetVisitantes)
+	users.Get("/:id", authMiddleware.RequireRole(readRoles...), userHandler.GetByID)
 	users.Post("/", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"), userHandler.Create)
 	users.Put("/:id", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"), userHandler.Update)
 	users.Delete("/:id", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"), userHandler.Delete)
 
 	// Publicador routes
 	publicadores := protected.Group("/publicadores")
-	publicadores.Get("/", publicadorHandler.List)
-	publicadores.Get("/:id", publicadorHandler.GetByID)
+	publicadores.Get("/", authMiddleware.RequireRole(readRoles...), publicadorHandler.List)
+	publicadores.Get("/:id", authMiddleware.RequireRole(readRoles...), publicadorHandler.GetByID)
 	publicadores.Post("/", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN", "ANCIANO"), publicadorHandler.Create)
 	publicadores.Put("/:id", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN", "ANCIANO"), publicadorHandler.Update)
 	publicadores.Delete("/:id", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN", "ANCIANO"), publicadorHandler.Delete)
@@ -227,28 +230,28 @@ func main() {
 
 	// Grupo routes
 	grupos := protected.Group("/grupos")
-	grupos.Get("/", grupoHandler.List)
-	grupos.Get("/:id", grupoHandler.GetByID)
+	grupos.Get("/", authMiddleware.RequireRole(readRoles...), grupoHandler.List)
+	grupos.Get("/:id", authMiddleware.RequireRole(readRoles...), grupoHandler.GetByID)
 	grupos.Post("/", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"), grupoHandler.Create)
 	grupos.Put("/:id", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"), grupoHandler.Update)
 	grupos.Delete("/:id", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"), grupoHandler.Delete)
 
 	// Territorio routes
 	territorios := protected.Group("/territorios")
-	territorios.Get("/", territorioHandler.List)
+	territorios.Get("/", authMiddleware.RequireRole(readRoles...), territorioHandler.List)
 	territorios.Post("/upload", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"), territorioHandler.Upload)
-	territorios.Get("/:id", territorioHandler.GetByID)
-	territorios.Get("/:id/descargar", territorioHandler.Download)
+	territorios.Get("/:id", authMiddleware.RequireRole(readRoles...), territorioHandler.GetByID)
+	territorios.Get("/:id/descargar", authMiddleware.RequireRole(readRoles...), territorioHandler.Download)
 	territorios.Delete("/:id", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"), territorioHandler.Delete)
 
 	// Semana routes
 	semanas := protected.Group("/semanas")
-	semanas.Get("/", semanaHandler.List)
-	semanas.Get("/:id", semanaHandler.GetByID)
+	semanas.Get("/", authMiddleware.RequireRole(readRoles...), semanaHandler.List)
+	semanas.Get("/:id", authMiddleware.RequireRole(readRoles...), semanaHandler.GetByID)
 	semanas.Post("/", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"), semanaHandler.Create)
 	semanas.Put("/:id", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"), semanaHandler.Update)
 	semanas.Delete("/:id", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"), semanaHandler.Delete)
-	semanas.Get("/:id/dias", semanaHandler.GetDias)
+	semanas.Get("/:id/dias", authMiddleware.RequireRole(readRoles...), semanaHandler.GetDias)
 
 	// Dia routes
 	dias := protected.Group("/dias")
@@ -258,12 +261,12 @@ func main() {
 
 	// Tipo asignacion routes
 	tipos := protected.Group("/tipos-asignacion")
-	tipos.Get("/", asignacionHandler.GetTiposAsignacion)
+	tipos.Get("/", authMiddleware.RequireRole(readRoles...), asignacionHandler.GetTiposAsignacion)
 
 	// Asignacion routes
 	asignaciones := protected.Group("/asignaciones")
-	asignaciones.Get("/", asignacionHandler.GetByUser)
-	asignaciones.Get("/semana/:semanaId", asignacionHandler.GetBySemana)
+	asignaciones.Get("/", authMiddleware.RequireRole(readRoles...), asignacionHandler.GetByUser)
+	asignaciones.Get("/semana/:semanaId", authMiddleware.RequireRole(readRoles...), asignacionHandler.GetBySemana)
 	asignaciones.Post("/", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"), asignacionHandler.Create)
 	asignaciones.Post("/bulk", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"), asignacionHandler.BulkCreate)
 	asignaciones.Put("/:id", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"), asignacionHandler.Update)
@@ -273,16 +276,16 @@ func main() {
 
 	// Programa de Predicación routes
 	programas := protected.Group("/programas-predicacion")
-	programas.Get("/", programaPredicacionHandler.List)
-	programas.Get("/:id", programaPredicacionHandler.GetByID)
+	programas.Get("/", authMiddleware.RequireRole(readRoles...), programaPredicacionHandler.List)
+	programas.Get("/:id", authMiddleware.RequireRole(readRoles...), programaPredicacionHandler.GetByID)
 	programas.Post("/", authMiddleware.RequireRole("SUPER_ADMIN", "SUPERINTENDENTE"), programaPredicacionHandler.Create)
 	programas.Put("/:id", authMiddleware.RequireRole("SUPER_ADMIN", "SUPERINTENDENTE"), programaPredicacionHandler.Update)
 	programas.Delete("/:id", authMiddleware.RequireRole("SUPER_ADMIN", "SUPERINTENDENTE"), programaPredicacionHandler.Delete)
 
 	// Programa de Visita routes
 	visitasGroup := protected.Group("/programas-visita")
-	visitasGroup.Get("/", programaVisitaHandler.List)
-	visitasGroup.Get("/by-fecha", programaVisitaHandler.GetByFecha)
+	visitasGroup.Get("/", authMiddleware.RequireRole(readRoles...), programaVisitaHandler.List)
+	visitasGroup.Get("/by-fecha", authMiddleware.RequireRole(readRoles...), programaVisitaHandler.GetByFecha)
 	visitasGroup.Post("/", authMiddleware.RequireRole("SUPER_ADMIN", "SUPERINTENDENTE"), programaVisitaHandler.Create)
 	visitasGroup.Put("/:id", authMiddleware.RequireRole("SUPER_ADMIN", "SUPERINTENDENTE"), programaVisitaHandler.Update)
 	visitasGroup.Delete("/:id", authMiddleware.RequireRole("SUPER_ADMIN", "SUPERINTENDENTE"), programaVisitaHandler.Delete)
@@ -290,14 +293,14 @@ func main() {
 
 	// ====== PROGRAMA VIDA Y MINISTERIO ROUTES ======
 	programasVyM := protected.Group("/programa-vym")
-	programasVyM.Get("/semana/:semana_id", programaVyMHandler.GetBySemana)
+	programasVyM.Get("/semana/:semana_id", authMiddleware.RequireRole(readRoles...), programaVyMHandler.GetBySemana)
 	programasVyM.Post("/semana/:semana_id", authMiddleware.RequireRole("SUPER_ADMIN", "SUPERINTENDENTE", "ANCIANO"), programaVyMHandler.Upsert)
 	programasVyM.Delete("/:id", authMiddleware.RequireRole("SUPER_ADMIN", "SUPERINTENDENTE"), programaVyMHandler.Delete)
 
 	// ====== PUBLICADORES VYM ROUTES ======
 	publicadoresVyM := protected.Group("/publicadores-vym")
-	publicadoresVyM.Get("/", publicadorVyMHandler.List)
-	publicadoresVyM.Get("/disponibilidad", publicadorVyMHandler.GetDisponibilidad)
+	publicadoresVyM.Get("/", authMiddleware.RequireRole(readRoles...), publicadorVyMHandler.List)
+	publicadoresVyM.Get("/disponibilidad", authMiddleware.RequireRole(readRoles...), publicadorVyMHandler.GetDisponibilidad)
 	publicadoresVyM.Post("/historial", authMiddleware.RequireRole("SUPER_ADMIN", "SUPERINTENDENTE"), publicadorVyMHandler.SyncHistorial)
 	publicadoresVyM.Post("/", authMiddleware.RequireRole("SUPER_ADMIN", "SUPERINTENDENTE"), publicadorVyMHandler.Add)
 	publicadoresVyM.Put("/:id", authMiddleware.RequireRole("SUPER_ADMIN", "SUPERINTENDENTE"), publicadorVyMHandler.Update)
