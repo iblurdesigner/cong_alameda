@@ -72,7 +72,7 @@
               "buildTarget": "cong-alameda:build:development"
             }
           },
-          "defaultConfiguration": "production"
+          "defaultConfiguration": "development"
         }
       }
     }
