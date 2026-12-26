@@ -55,8 +55,8 @@ func (h *TerritorioHandler) Upload(c *fiber.Ctx) error {
 		return c.Status(400).JSON(dto.ErrorResponse{Error: "No se proporcionó archivo"})
 	}
 
-	if filepath.Ext(file.Filename) != ".pdf" {
-		return c.Status(400).JSON(dto.ErrorResponse{Error: "Solo se permiten archivos PDF"})
+	if err := validatePDFFile(file); err != nil {
+		return c.Status(400).JSON(dto.ErrorResponse{Error: "Solo se permiten archivos PDF válidos"})
 	}
 
 	grupoIDStr := c.FormValue("grupo_id")

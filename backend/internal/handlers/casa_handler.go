@@ -339,19 +339,12 @@ func (h *CasaHandler) UploadFoto(c *fiber.Ctx) error {
 		})
 	}
 
-	// Validate file type
-	ext := ""
-	switch file.Header.Get("Content-Type") {
-	case "image/jpeg", "image/jpg":
-		ext = ".jpg"
-	case "image/png":
-		ext = ".png"
-	case "image/webp":
-		ext = ".webp"
-	default:
+	// Validate actual file content (not just the client-provided Content-Type)
+	ext, err := detectImageExtension(file)
+	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(dto.ErrorResponse{
 			Error:   "invalid_type",
-			Message: "Solo se permiten imágenes JPEG, PNG o WebP",
+			Message: "Solo se permiten imágenes JPEG, PNG o WebP válidas",
 		})
 	}
 
