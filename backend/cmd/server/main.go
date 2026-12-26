@@ -143,7 +143,7 @@ func main() {
 	publicadorHandler := handlers.NewPublicadorHandler(publicadorService)
 
 	// Initialize middleware
-	authMiddleware := middleware.NewAuthMiddleware(jwtManager)
+	authMiddleware := middleware.NewAuthMiddleware(jwtManager, userService)
 
 	// Create Fiber app
 	app := fiber.New(fiber.Config{

@@ -1,47 +1,69 @@
 package middleware
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"testing"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
 
+	"cong-alameda-backend/internal/models"
 	"cong-alameda-backend/pkg/jwt"
 )
 
+type fakeUserLookup struct {
+	users map[uuid.UUID]*models.User
+}
+
+func (f *fakeUserLookup) GetByID(_ context.Context, id uuid.UUID) (*models.User, error) {
+	if u, ok := f.users[id]; ok {
+		return u, nil
+	}
+	return nil, errors.New("user not found")
+}
+
+func activeUser(id uuid.UUID, rol models.Rol) *models.User {
+	return &models.User{ID: id, Email: "test@example.com", Rol: rol, Activo: true}
+}
+
 // newTestApp builds a Fiber app with Authenticate + RequireRole wired,
 // mirroring how main.go protects privileged routes.
-func newTestApp(t *testing.T, jwtManager *jwt.JWTManager, roles ...string) *fiber.App {
+func newTestApp(t *testing.T, jwtManager *jwt.JWTManager, users *fakeUserLookup, roles ...string) *fiber.App {
 	t.Helper()
 	app := fiber.New()
-	mw := NewAuthMiddleware(jwtManager)
+	mw := NewAuthMiddleware(jwtManager, users)
 
 	app.Use(mw.Authenticate())
 	app.Use(mw.RequireRole(roles...))
 	app.Get("/", func(c *fiber.Ctx) error {
-		return c.Status(fiber.StatusOK).JSON(fiber.Map{"ok": true})
+		return c.Status(fiber.StatusOK).JSON(fiber.Map{
+			"ok":       true,
+			"user_rol": c.Locals("user_rol"),
+		})
 	})
 	return app
 }
 
-func makeToken(t *testing.T, mgr *jwt.JWTManager, rol string) string {
+func makeToken(t *testing.T, mgr *jwt.JWTManager, userID uuid.UUID, rol string) string {
 	t.Helper()
-	tok, err := mgr.GenerateToken(uuid.New(), "test@example.com", rol)
+	tok, err := mgr.GenerateToken(userID, "test@example.com", rol)
 	if err != nil {
 		t.Fatalf("generar token: %v", err)
 	}
 	return tok
 }
 
-func TestRequireRole_AcceptsSuperAdmin_WhenMultiRoleConfigured(t *testing.T) {
+func TestAuthenticate_AcceptsSuperAdmin_WhenMultiRoleConfigured(t *testing.T) {
 	mgr := jwt.NewJWTManager("test-secret", 1)
-	app := newTestApp(t, mgr, "SUPERINTENDENTE", "SUPER_ADMIN")
+	userID := uuid.New()
+	users := &fakeUserLookup{users: map[uuid.UUID]*models.User{userID: activeUser(userID, models.RolSuperAdmin)}}
+	app := newTestApp(t, mgr, users, "SUPERINTENDENTE", "SUPER_ADMIN")
 
-	token := makeToken(t, mgr, "SUPER_ADMIN")
+	token := makeToken(t, mgr, userID, "SUPER_ADMIN")
 
-	req := newTestRequest(token)
-	resp, err := app.Test(req)
+	resp, err := app.Test(newTestRequest(token))
 	if err != nil {
 		t.Fatalf("app.Test: %v", err)
 	}
@@ -50,14 +72,15 @@ func TestRequireRole_AcceptsSuperAdmin_WhenMultiRoleConfigured(t *testing.T) {
 	}
 }
 
-func TestRequireRole_AcceptsSuperintendente_Unchanged(t *testing.T) {
+func TestAuthenticate_AcceptsSuperintendente_Unchanged(t *testing.T) {
 	mgr := jwt.NewJWTManager("test-secret", 1)
-	app := newTestApp(t, mgr, "SUPERINTENDENTE", "SUPER_ADMIN")
+	userID := uuid.New()
+	users := &fakeUserLookup{users: map[uuid.UUID]*models.User{userID: activeUser(userID, models.RolSuperintendente)}}
+	app := newTestApp(t, mgr, users, "SUPERINTENDENTE", "SUPER_ADMIN")
 
-	token := makeToken(t, mgr, "SUPERINTENDENTE")
+	token := makeToken(t, mgr, userID, "SUPERINTENDENTE")
 
-	req := newTestRequest(token)
-	resp, err := app.Test(req)
+	resp, err := app.Test(newTestRequest(token))
 	if err != nil {
 		t.Fatalf("app.Test: %v", err)
 	}
@@ -66,14 +89,15 @@ func TestRequireRole_AcceptsSuperintendente_Unchanged(t *testing.T) {
 	}
 }
 
-func TestRequireRole_RejectsLesserRole_With403(t *testing.T) {
+func TestAuthenticate_RejectsLesserRole_With403(t *testing.T) {
 	mgr := jwt.NewJWTManager("test-secret", 1)
-	app := newTestApp(t, mgr, "SUPERINTENDENTE", "SUPER_ADMIN")
+	userID := uuid.New()
+	users := &fakeUserLookup{users: map[uuid.UUID]*models.User{userID: activeUser(userID, models.RolVisitante)}}
+	app := newTestApp(t, mgr, users, "SUPERINTENDENTE", "SUPER_ADMIN")
 
-	token := makeToken(t, mgr, "ADMIN")
+	token := makeToken(t, mgr, userID, "VISITANTE")
 
-	req := newTestRequest(token)
-	resp, err := app.Test(req)
+	resp, err := app.Test(newTestRequest(token))
 	if err != nil {
 		t.Fatalf("app.Test: %v", err)
 	}
@@ -82,12 +106,12 @@ func TestRequireRole_RejectsLesserRole_With403(t *testing.T) {
 	}
 }
 
-func TestRequireRole_RejectsMissingToken_With401(t *testing.T) {
+func TestAuthenticate_RejectsMissingToken_With401(t *testing.T) {
 	mgr := jwt.NewJWTManager("test-secret", 1)
-	app := newTestApp(t, mgr, "SUPERINTENDENTE", "SUPER_ADMIN")
+	users := &fakeUserLookup{}
+	app := newTestApp(t, mgr, users, "SUPERINTENDENTE", "SUPER_ADMIN")
 
-	req := newTestRequest("")
-	resp, err := app.Test(req)
+	resp, err := app.Test(newTestRequest(""))
 	if err != nil {
 		t.Fatalf("app.Test: %v", err)
 	}
@@ -96,10 +120,63 @@ func TestRequireRole_RejectsMissingToken_With401(t *testing.T) {
 	}
 }
 
+func TestAuthenticate_RejectsDeactivatedUser_With401(t *testing.T) {
+	mgr := jwt.NewJWTManager("test-secret", 1)
+	userID := uuid.New()
+	user := activeUser(userID, models.RolSuperAdmin)
+	user.Activo = false
+	users := &fakeUserLookup{users: map[uuid.UUID]*models.User{userID: user}}
+	app := newTestApp(t, mgr, users, "SUPER_ADMIN")
+
+	token := makeToken(t, mgr, userID, "SUPER_ADMIN")
+
+	resp, err := app.Test(newTestRequest(token))
+	if err != nil {
+		t.Fatalf("app.Test: %v", err)
+	}
+	if resp.StatusCode != fiber.StatusUnauthorized {
+		t.Fatalf("deactivated user should get 401, got %d", resp.StatusCode)
+	}
+}
+
+func TestAuthenticate_RejectsUnknownUser_With401(t *testing.T) {
+	mgr := jwt.NewJWTManager("test-secret", 1)
+	users := &fakeUserLookup{users: map[uuid.UUID]*models.User{}}
+	app := newTestApp(t, mgr, users, "SUPER_ADMIN")
+
+	token := makeToken(t, mgr, uuid.New(), "SUPER_ADMIN")
+
+	resp, err := app.Test(newTestRequest(token))
+	if err != nil {
+		t.Fatalf("app.Test: %v", err)
+	}
+	if resp.StatusCode != fiber.StatusUnauthorized {
+		t.Fatalf("unknown user should get 401, got %d", resp.StatusCode)
+	}
+}
+
+func TestAuthenticate_UsesCurrentDatabaseRoleNotTokenClaim(t *testing.T) {
+	mgr := jwt.NewJWTManager("test-secret", 1)
+	userID := uuid.New()
+	// Token still claims SUPER_ADMIN, but the user was demoted to VISITANTE.
+	users := &fakeUserLookup{users: map[uuid.UUID]*models.User{userID: activeUser(userID, models.RolVisitante)}}
+	app := newTestApp(t, mgr, users, "SUPER_ADMIN")
+
+	token := makeToken(t, mgr, userID, "SUPER_ADMIN")
+
+	resp, err := app.Test(newTestRequest(token))
+	if err != nil {
+		t.Fatalf("app.Test: %v", err)
+	}
+	if resp.StatusCode != fiber.StatusForbidden {
+		t.Fatalf("demoted user must be rejected using DB role, got %d", resp.StatusCode)
+	}
+}
+
 func TestRequireRole_MissingLocal_Returns403WithoutPanic(t *testing.T) {
 	mgr := jwt.NewJWTManager("test-secret", 1)
 	app := fiber.New()
-	mw := NewAuthMiddleware(mgr)
+	mw := NewAuthMiddleware(mgr, &fakeUserLookup{})
 	// No Authenticate before RequireRole: user_rol local is missing.
 	app.Use(mw.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"))
 	app.Get("/", func(c *fiber.Ctx) error {
@@ -118,7 +195,7 @@ func TestRequireRole_MissingLocal_Returns403WithoutPanic(t *testing.T) {
 func TestRequireRole_NonStringLocal_Returns403WithoutPanic(t *testing.T) {
 	mgr := jwt.NewJWTManager("test-secret", 1)
 	app := fiber.New()
-	mw := NewAuthMiddleware(mgr)
+	mw := NewAuthMiddleware(mgr, &fakeUserLookup{})
 	app.Use(func(c *fiber.Ctx) error {
 		c.Locals("user_rol", 12345)
 		return c.Next()

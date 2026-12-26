@@ -1,20 +1,30 @@
 package middleware
 
 import (
+	"context"
 	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/google/uuid"
 
+	"cong-alameda-backend/internal/models"
 	"cong-alameda-backend/pkg/jwt"
 )
 
-type AuthMiddleware struct {
-	jwtManager *jwt.JWTManager
+// UserLookup is the subset of the user service used to validate the current
+// user state on every authenticated request.
+type UserLookup interface {
+	GetByID(ctx context.Context, id uuid.UUID) (*models.User, error)
 }
 
-func NewAuthMiddleware(jwtManager *jwt.JWTManager) *AuthMiddleware {
-	return &AuthMiddleware{jwtManager: jwtManager}
+type AuthMiddleware struct {
+	jwtManager *jwt.JWTManager
+	users      UserLookup
+}
+
+func NewAuthMiddleware(jwtManager *jwt.JWTManager, users UserLookup) *AuthMiddleware {
+	return &AuthMiddleware{jwtManager: jwtManager, users: users}
 }
 
 func (m *AuthMiddleware) Authenticate() fiber.Handler {
@@ -47,10 +57,24 @@ func (m *AuthMiddleware) Authenticate() fiber.Handler {
 			})
 		}
 
-		// Store claims in context (convert UUID to string)
-		c.Locals("user_id", claims.UserID.String())
-		c.Locals("user_email", claims.Email)
-		c.Locals("user_rol", claims.Rol)
+		// Re-validate the user against the database so deactivated accounts and
+		// role changes take effect immediately instead of waiting for expiry.
+		if m.users == nil {
+			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+				"error": "No autorizado",
+			})
+		}
+		user, err := m.users.GetByID(c.Context(), claims.UserID)
+		if err != nil || user == nil || !user.Activo {
+			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+				"error": "Usuario no válido o inactivo",
+			})
+		}
+
+		// Store verified user data in context (convert UUID to string).
+		c.Locals("user_id", user.ID.String())
+		c.Locals("user_email", user.Email)
+		c.Locals("user_rol", string(user.Rol))
 
 		return c.Next()
 	}
