@@ -16,12 +16,25 @@ var (
 	ErrUserInactive       = errors.New("usuario inactivo")
 )
 
+// UserRepository is the persistence contract UserService depends on.
+// *repositories.UserRepository satisfies it; tests can inject a mock.
+type UserRepository interface {
+	Create(ctx context.Context, user *models.User) error
+	GetByID(ctx context.Context, id uuid.UUID) (*models.User, error)
+	GetByEmail(ctx context.Context, email string) (*models.User, error)
+	List(ctx context.Context, rol *models.Rol, activo *bool) ([]*models.User, error)
+	GetVisitantes(ctx context.Context) ([]*models.User, error)
+	Update(ctx context.Context, id uuid.UUID, updates map[string]interface{}) (*models.User, error)
+	UpdateByEmail(ctx context.Context, email string, updates map[string]interface{}) error
+	Delete(ctx context.Context, id uuid.UUID) error
+}
+
 type UserService struct {
-	userRepo *repositories.UserRepository
+	userRepo UserRepository
 	jwtMgr   *jwt.JWTManager
 }
 
-func NewUserService(userRepo *repositories.UserRepository, jwtMgr *jwt.JWTManager) *UserService {
+func NewUserService(userRepo UserRepository, jwtMgr *jwt.JWTManager) *UserService {
 	return &UserService{
 		userRepo: userRepo,
 		jwtMgr:   jwtMgr,
@@ -83,7 +96,9 @@ func (s *UserService) Create(ctx context.Context, user *models.User) error {
 		return err
 	}
 	user.Password = hashedPassword
-	user.Rol = models.RolVisitante // Default rol
+	if user.Rol == "" {
+		user.Rol = models.RolVisitante // Default rol solo si no se especificó uno
+	}
 	user.Activo = true
 
 	return s.userRepo.Create(ctx, user)

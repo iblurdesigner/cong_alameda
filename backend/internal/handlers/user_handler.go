@@ -118,7 +118,7 @@ func (h *UserHandler) Create(c *fiber.Ctx) error {
 		if !rol.IsValid() {
 			return c.Status(fiber.StatusBadRequest).JSON(dto.ErrorResponse{
 				Error:   "validation_error",
-				Message: "Rol inválido. Valores: SUPERINTENDENTE, ANCIANO, VISITANTE",
+				Message: "Rol inválido. Valores: SUPER_ADMIN, SUPERINTENDENTE, ANCIANO, VISITANTE",
 			})
 		}
 	}
