@@ -68,9 +68,6 @@ func main() {
 	userService := services.NewUserService(userRepo, jwtManager)
 
 	// Initialize email service, rate limiter, and notification service
-	emailService := services.NewConsoleEmailService(cfg.FrontendURL)
-	rateLimiter := services.NewRateLimiter(5 * time.Minute)
-
 	emailConfig := services.EmailConfig{
 		SMTPHost:     cfg.SMTPHost,
 		SMTPPort:     cfg.SMTPPort,
@@ -80,6 +77,15 @@ func main() {
 		FromName:     cfg.FromName,
 		Enabled:      cfg.SMTPEnabled,
 	}
+
+	var emailService services.EmailService
+	if cfg.SMTPEnabled {
+		emailService = services.NewSMTPEmailService(emailConfig, cfg.FrontendURL)
+	} else {
+		log.Println("Warning: SMTP_ENABLED is false; password recovery emails are not sent")
+		emailService = services.NewConsoleEmailServiceForEnv(cfg.FrontendURL, cfg.Env)
+	}
+	rateLimiter := services.NewRateLimiter(5 * time.Minute)
 	services.InitNotificationService(emailConfig)
 
 	// Initialize handlers

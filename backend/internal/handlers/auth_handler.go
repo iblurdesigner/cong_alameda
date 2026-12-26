@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"log"
 	"strings"
 	"time"
 
@@ -157,7 +158,9 @@ func (h *AuthHandler) RequestRecovery(c *fiber.Ctx) error {
 	if err == nil && user.Activo {
 		token, tokenErr := h.jwtMgr.GenerateResetToken(user.ID, user.Email)
 		if tokenErr == nil {
-			_ = h.emailService.SendPasswordReset(req.Email, token)
+			if sendErr := h.emailService.SendPasswordReset(req.Email, token); sendErr != nil {
+				log.Printf("[Password Recovery] Error sending recovery email: %v", sendErr)
+			}
 		}
 	}
 

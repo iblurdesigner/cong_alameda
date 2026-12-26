@@ -1,0 +1,82 @@
+package services
+
+import (
+	"bytes"
+	"errors"
+	"log"
+	"net/smtp"
+	"strings"
+	"testing"
+)
+
+func TestConsoleEmailService_ProductionDoesNotLogToken(t *testing.T) {
+	var buf bytes.Buffer
+	originalOutput := log.Writer()
+	log.SetOutput(&buf)
+	defer log.SetOutput(originalOutput)
+
+	svc := NewConsoleEmailServiceForEnv("https://app.example.com", "production")
+	if err := svc.SendPasswordReset("user@example.com", "secret-token-xyz"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	output := buf.String()
+	if strings.Contains(output, "secret-token-xyz") {
+		t.Fatalf("production console logger must not log reset token: %s", output)
+	}
+}
+
+func TestSMTPEmailService_SendPasswordResetSendsLink(t *testing.T) {
+	cfg := EmailConfig{
+		SMTPHost:     "smtp.example.com",
+		SMTPPort:     "587",
+		SMTPUsername: "smtp-user",
+		SMTPPassword: "smtp-pass",
+		FromEmail:    "noreply@example.com",
+		FromName:     "Congregación Alameda",
+		Enabled:      true,
+	}
+	svc := NewSMTPEmailService(cfg, "https://app.example.com")
+
+	var gotAddr, gotFrom string
+	var gotTo []string
+	var gotMsg string
+	svc.sendMail = func(addr string, _ smtp.Auth, from string, to []string, msg []byte) error {
+		gotAddr = addr
+		gotFrom = from
+		gotTo = to
+		gotMsg = string(msg)
+		return nil
+	}
+
+	if err := svc.SendPasswordReset("user@example.com", "reset-token-123"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if gotAddr != "smtp.example.com:587" {
+		t.Fatalf("unexpected smtp addr: %q", gotAddr)
+	}
+	if gotFrom != "noreply@example.com" {
+		t.Fatalf("unexpected from: %q", gotFrom)
+	}
+	if len(gotTo) != 1 || gotTo[0] != "user@example.com" {
+		t.Fatalf("unexpected recipients: %v", gotTo)
+	}
+	if !strings.Contains(gotMsg, "https://app.example.com/recovery?token=reset-token-123") {
+		t.Fatalf("message should contain reset link, got: %s", gotMsg)
+	}
+	if !strings.Contains(gotMsg, "Subject: ") {
+		t.Fatalf("message should contain Subject header, got: %s", gotMsg)
+	}
+}
+
+func TestSMTPEmailService_ReturnsErrorWhenSendFails(t *testing.T) {
+	svc := NewSMTPEmailService(EmailConfig{}, "https://app.example.com")
+	svc.sendMail = func(string, smtp.Auth, string, []string, []byte) error {
+		return errors.New("smtp down")
+	}
+
+	if err := svc.SendPasswordReset("user@example.com", "tok"); err == nil {
+		t.Fatal("expected error when SMTP send fails")
+	}
+}
