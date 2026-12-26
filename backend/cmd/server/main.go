@@ -171,6 +171,12 @@ func main() {
 		})
 	})
 
+	// Serve uploaded files (photos and territory PDFs referenced by the frontend)
+	app.Static("/uploads", cfg.UploadDir)
+
+	// Public PDF preview route (no auth required, referenced by the frontend)
+	app.Get("/public/territorios/:id/previsualizar", territorioHandler.Preview)
+
 	// API routes
 	api := app.Group("/api")
 
