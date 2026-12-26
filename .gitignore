@@ -18,6 +18,7 @@ Desktop.ini
 .env
 .env.local
 .env.*.local
+backend.env
 
 # Logs
 *.log
