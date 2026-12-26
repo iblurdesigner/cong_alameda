@@ -33,3 +33,6 @@ yarn-error.log*
 *.tmp
 *.temp
 .cache/
+
+# Local seed with personal data
+backend/migrations/026_seed_publicadores_alameda.sql
