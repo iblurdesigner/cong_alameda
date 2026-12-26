@@ -37,12 +37,14 @@ import { ThemeService } from './core/services/theme.service';
                 <span>Mi Perfil</span>
               </a>
             </li>
-            <li>
-              <a routerLink="/casas" routerLinkActive="active" (click)="closeSidebarOnMobile()">
-                <span class="material-symbols-outlined icon">home</span>
-                <span>Casas</span>
-              </a>
-            </li>
+            @if (canAccessOperational()) {
+              <li>
+                <a routerLink="/casas" routerLinkActive="active" (click)="closeSidebarOnMobile()">
+                  <span class="material-symbols-outlined icon">home</span>
+                  <span>Casas</span>
+                </a>
+              </li>
+            }
             <li>
               <a routerLink="/visitas" routerLinkActive="active" (click)="closeSidebarOnMobile()">
                 <span class="material-symbols-outlined icon">event_available</span>
@@ -58,50 +60,52 @@ import { ThemeService } from './core/services/theme.service';
                 }
               </a>
             </li>
-            <!-- Fase 2: Visita Superintendente -->
-            <li class="nav-section">
-              <span class="section-label">Visita Superintendente</span>
-            </li>
-            <li>
-              <a routerLink="/grupos" routerLinkActive="active" (click)="closeSidebarOnMobile()">
-                <span class="material-symbols-outlined icon">groups</span>
-                <span>Grupos</span>
-              </a>
-            </li>
-            <li>
-              <a routerLink="/territorios" routerLinkActive="active" (click)="closeSidebarOnMobile()">
-                <span class="material-symbols-outlined icon">map</span>
-                <span>Territorios</span>
-              </a>
-            </li>
-            <li>
-              <a routerLink="/dia-predicacion" routerLinkActive="active" (click)="closeSidebarOnMobile()">
-                <span class="material-symbols-outlined icon">today</span>
-                <span>Día Predicación</span>
-              </a>
-            </li>
-            <li>
-              <a routerLink="/predicacion-visita" routerLinkActive="active" (click)="closeSidebarOnMobile()">
-                <span class="material-symbols-outlined icon">directions_car</span>
-                <span>Predicación Visita</span>
-              </a>
-            </li>
-            <!-- Fase 3: Asignaciones Internas -->
-            <li class="nav-section">
-              <span class="section-label">Asignaciones</span>
-            </li>
-            <li>
-              <a routerLink="/asignaciones" routerLinkActive="active" [routerLinkActiveOptions]="{exact: true}" (click)="closeSidebarOnMobile()">
-                <span class="material-symbols-outlined icon">assignment</span>
-                <span>Funciones Reunión</span>
-              </a>
-            </li>
-            <li>
-              <a routerLink="/asignaciones/vida-y-ministerio" routerLinkActive="active" (click)="closeSidebarOnMobile()">
-                <span class="material-symbols-outlined icon">menu_book</span>
-                <span>Vida y Ministerio</span>
-              </a>
-            </li>
+            @if (canAccessOperational()) {
+              <!-- Fase 2: Visita Superintendente -->
+              <li class="nav-section">
+                <span class="section-label">Visita Superintendente</span>
+              </li>
+              <li>
+                <a routerLink="/grupos" routerLinkActive="active" (click)="closeSidebarOnMobile()">
+                  <span class="material-symbols-outlined icon">groups</span>
+                  <span>Grupos</span>
+                </a>
+              </li>
+              <li>
+                <a routerLink="/territorios" routerLinkActive="active" (click)="closeSidebarOnMobile()">
+                  <span class="material-symbols-outlined icon">map</span>
+                  <span>Territorios</span>
+                </a>
+              </li>
+              <li>
+                <a routerLink="/dia-predicacion" routerLinkActive="active" (click)="closeSidebarOnMobile()">
+                  <span class="material-symbols-outlined icon">today</span>
+                  <span>Día Predicación</span>
+                </a>
+              </li>
+              <li>
+                <a routerLink="/predicacion-visita" routerLinkActive="active" (click)="closeSidebarOnMobile()">
+                  <span class="material-symbols-outlined icon">directions_car</span>
+                  <span>Predicación Visita</span>
+                </a>
+              </li>
+              <!-- Fase 3: Asignaciones Internas -->
+              <li class="nav-section">
+                <span class="section-label">Asignaciones</span>
+              </li>
+              <li>
+                <a routerLink="/asignaciones" routerLinkActive="active" [routerLinkActiveOptions]="{exact: true}" (click)="closeSidebarOnMobile()">
+                  <span class="material-symbols-outlined icon">assignment</span>
+                  <span>Funciones Reunión</span>
+                </a>
+              </li>
+              <li>
+                <a routerLink="/asignaciones/vida-y-ministerio" routerLinkActive="active" (click)="closeSidebarOnMobile()">
+                  <span class="material-symbols-outlined icon">menu_book</span>
+                  <span>Vida y Ministerio</span>
+                </a>
+              </li>
+            }
             <!-- Backoffice - Administración -->
             @if (authService.isSuperAdmin() || authService.isSuperintendente() || authService.isAnciano()) {
               <li class="nav-section">
@@ -514,6 +518,10 @@ export class AppComponent {
     if (this.authService.isAuthenticated()) {
       this.notificationService.loadNotifications();
     }
+  }
+
+  canAccessOperational(): boolean {
+    return this.authService.isSuperAdmin() || this.authService.isSuperintendente() || this.authService.isAnciano();
   }
 
   toggleSidebar() {

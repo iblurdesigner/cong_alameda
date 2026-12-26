@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { VisitaService, Visita, CasaInfo } from '../../../core/services/visita.service';
 import { UserService, User } from '../../../core/services/user.service';
+import { AuthService } from '../../../core/services/auth.service';
 
 @Component({
   selector: 'app-visita-list',
@@ -175,23 +176,29 @@ import { UserService, User } from '../../../core/services/user.service';
                 <span class="detail-label">Fecha programada:</span>
                 <span class="detail-value">{{ formatDate(selectedVisit()!.fecha_programada) }}</span>
               </div>
-              <div class="form-group">
-                <label>Estado:</label>
-                <select [(ngModel)]="estado" class="form-select">
-                  <option value="PROGRAMADA">Programada</option>
-                  <option value="REALIZADA">Realizada</option>
-                  <option value="CANCELADA">Cancelada</option>
-                </select>
+              <div class="detail-row">
+                <span class="detail-label">Estado:</span>
+                <span class="detail-value">{{ getEstadoLabel(selectedVisit()!.estado) }}</span>
               </div>
-              @if (estado === 'REALIZADA') {
+              @if (!isVisitante()) {
                 <div class="form-group">
-                  <label>Fecha de realización:</label>
-                  <input type="date" [(ngModel)]="fechaRealizada" class="form-input" />
+                  <label>Cambiar estado:</label>
+                  <select [(ngModel)]="estado" class="form-select">
+                    <option value="PROGRAMADA">Programada</option>
+                    <option value="REALIZADA">Realizada</option>
+                    <option value="CANCELADA">Cancelada</option>
+                  </select>
                 </div>
+                @if (estado === 'REALIZADA') {
+                  <div class="form-group">
+                    <label>Fecha de realización:</label>
+                    <input type="date" [(ngModel)]="fechaRealizada" class="form-input" />
+                  </div>
+                }
               }
             </div>
 
-            @if (estado === 'REALIZADA') {
+            @if (!isVisitante() && estado === 'REALIZADA') {
               <div class="detail-section">
                 <h3>✅ Resultado de la Visita</h3>
                 <div class="form-group">
@@ -209,35 +216,39 @@ import { UserService, User } from '../../../core/services/user.service';
               </div>
             }
 
-            <!-- Asignación de Visitantes -->
-            <div class="detail-section">
-              <h3>👥 Asignar Visitantes</h3>
-              <div class="form-group">
-                <label>Visitante 1:</label>
-                <select [(ngModel)]="visitante1Id" class="form-select">
-                  <option value="">Seleccionar...</option>
-                  @for (user of users(); track user.id) {
-                    <option [value]="user.id">{{ user.nombre }} ({{ user.rol }})</option>
-                  }
-                </select>
+            @if (!isVisitante()) {
+              <!-- Asignación de Visitantes -->
+              <div class="detail-section">
+                <h3>👥 Asignar Visitantes</h3>
+                <div class="form-group">
+                  <label>Visitante 1:</label>
+                  <select [(ngModel)]="visitante1Id" class="form-select">
+                    <option value="">Seleccionar...</option>
+                    @for (user of users(); track user.id) {
+                      <option [value]="user.id">{{ user.nombre }} ({{ user.rol }})</option>
+                    }
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>Visitante 2:</label>
+                  <select [(ngModel)]="visitante2Id" class="form-select">
+                    <option value="">Seleccionar...</option>
+                    @for (user of users(); track user.id) {
+                      <option [value]="user.id">{{ user.nombre }} ({{ user.rol }})</option>
+                    }
+                  </select>
+                </div>
               </div>
-              <div class="form-group">
-                <label>Visitante 2:</label>
-                <select [(ngModel)]="visitante2Id" class="form-select">
-                  <option value="">Seleccionar...</option>
-                  @for (user of users(); track user.id) {
-                    <option [value]="user.id">{{ user.nombre }} ({{ user.rol }})</option>
-                  }
-                </select>
-              </div>
-            </div>
+            }
           </div>
 
           <div class="modal-footer">
             <button class="btn-secondary" (click)="closeModal()">Cancelar</button>
-            <button class="btn-primary" (click)="saveVisitantes()" [disabled]="saving()">
-              {{ saving() ? 'Guardando...' : '💾 Guardar' }}
-            </button>
+            @if (!isVisitante()) {
+              <button class="btn-primary" (click)="saveVisitantes()" [disabled]="saving()">
+                {{ saving() ? 'Guardando...' : '💾 Guardar' }}
+              </button>
+            }
           </div>
         </div>
       </div>
@@ -293,6 +304,7 @@ import { UserService, User } from '../../../core/services/user.service';
 export class VisitaListComponent implements OnInit {
   visitaService = inject(VisitaService);
   userService = inject(UserService);
+  private authService = inject(AuthService);
   private sanitizer = inject(DomSanitizer);
   
   visitas = signal<Visita[]>([]);
@@ -311,7 +323,13 @@ export class VisitaListComponent implements OnInit {
   
   ngOnInit() {
     this.loadVisitas();
-    this.loadUsers();
+    if (!this.isVisitante()) {
+      this.loadUsers();
+    }
+  }
+
+  isVisitante(): boolean {
+    return this.authService.isVisitante();
   }
   
   loadVisitas() {

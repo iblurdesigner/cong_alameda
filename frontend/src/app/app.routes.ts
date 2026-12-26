@@ -1,5 +1,8 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/guards/auth.guard';
+import { roleGuard } from './core/guards/role.guard';
+
+const OPERATIONAL_ROLES = ['SUPER_ADMIN', 'SUPERINTENDENTE', 'ANCIANO'];
 
 export const routes: Routes = [
   {
@@ -28,22 +31,26 @@ export const routes: Routes = [
   {
     path: 'casas',
     loadComponent: () => import('./features/casas/casa-list/casa-list.component').then(m => m.CasaListComponent),
-    canActivate: [authGuard]
+    canActivate: [authGuard, roleGuard],
+    data: { roles: OPERATIONAL_ROLES }
   },
   {
     path: 'casas/new',
     loadComponent: () => import('./features/casas/casa-form/casa-form.component').then(m => m.CasaFormComponent),
-    canActivate: [authGuard]
+    canActivate: [authGuard, roleGuard],
+    data: { roles: OPERATIONAL_ROLES }
   },
   {
     path: 'casas/:id',
     loadComponent: () => import('./features/casas/casa-detail/casa-detail.component').then(m => m.CasaDetailComponent),
-    canActivate: [authGuard]
+    canActivate: [authGuard, roleGuard],
+    data: { roles: OPERATIONAL_ROLES }
   },
   {
     path: 'casas/:id/edit',
     loadComponent: () => import('./features/casas/casa-form/casa-form.component').then(m => m.CasaFormComponent),
-    canActivate: [authGuard]
+    canActivate: [authGuard, roleGuard],
+    data: { roles: OPERATIONAL_ROLES }
   },
   {
     path: 'visitas',
@@ -59,67 +66,79 @@ export const routes: Routes = [
   {
     path: 'grupos',
     loadComponent: () => import('./features/grupos/grupo-list.component').then(m => m.GrupoListComponent),
-    canActivate: [authGuard]
+    canActivate: [authGuard, roleGuard],
+    data: { roles: OPERATIONAL_ROLES }
   },
   {
     path: 'grupos/:id',
     loadComponent: () => import('./features/grupos/grupo-detail.component').then(m => m.GrupoDetailComponent),
-    canActivate: [authGuard]
+    canActivate: [authGuard, roleGuard],
+    data: { roles: OPERATIONAL_ROLES }
   },
   {
     path: 'territorios',
     loadComponent: () => import('./features/territorios/territorio-list.component').then(m => m.TerritorioListComponent),
-    canActivate: [authGuard]
+    canActivate: [authGuard, roleGuard],
+    data: { roles: OPERATIONAL_ROLES }
   },
   // ====== Día Predicación (antes Semanas) ======
   {
     path: 'dia-predicacion',
     loadComponent: () => import('./features/programa-predicacion/programa-predicacion-list.component').then(m => m.ProgramaPredicacionListComponent),
-    canActivate: [authGuard]
+    canActivate: [authGuard, roleGuard],
+    data: { roles: OPERATIONAL_ROLES }
   },
   // ====== Predicación Visita ======
   {
     path: 'predicacion-visita',
     loadComponent: () => import('./features/programa-visita/programa-visita-list.component').then(m => m.ProgramaVisitaListComponent),
-    canActivate: [authGuard]
+    canActivate: [authGuard, roleGuard],
+    data: { roles: OPERATIONAL_ROLES }
   },
   // Las siguientes rutas /semanas/:id son usadas por otros módulos (asignaciones)
   {
     path: 'semanas/:id',
     loadComponent: () => import('./features/semanas/semana-detail.component').then(m => m.SemanaDetailComponent),
-    canActivate: [authGuard]
+    canActivate: [authGuard, roleGuard],
+    data: { roles: OPERATIONAL_ROLES }
   },
   // ====== FASE 3: Asignaciones Internas ======
   {
     path: 'asignaciones',
     loadComponent: () => import('./features/asignaciones/asignacion-list.component').then(m => m.AsignacionListComponent),
-    canActivate: [authGuard]
+    canActivate: [authGuard, roleGuard],
+    data: { roles: OPERATIONAL_ROLES }
   },
   {
     path: 'asignaciones/semana/:id',
     loadComponent: () => import('./features/asignaciones/semana-editar.component').then(m => m.SemanaEditarComponent),
-    canActivate: [authGuard]
+    canActivate: [authGuard, roleGuard],
+    data: { roles: OPERATIONAL_ROLES }
   },
   {
     path: 'asignaciones/vida-y-ministerio',
     loadComponent: () => import('./features/asignaciones/vida-ministerio/vida-ministerio.component').then(m => m.VidaMinisterioComponent),
-    canActivate: [authGuard]
+    canActivate: [authGuard, roleGuard],
+    data: { roles: OPERATIONAL_ROLES }
   },
   {
     path: 'asignaciones/publicadores-vym',
     loadComponent: () => import('./features/asignaciones/publicadores-vym/publicadores-vym.component').then(m => m.PublicadoresVymComponent),
-    canActivate: [authGuard]
+    canActivate: [authGuard, roleGuard],
+    data: { roles: OPERATIONAL_ROLES }
   },
   // ====== Backoffice: Directorio de Publicadores y Gestión de Usuarios ======
   {
     path: 'publicadores',
     loadComponent: () => import('./features/admin/publicadores/publicadores-list.component').then(m => m.PublicadoresListComponent),
-    canActivate: [authGuard]
+    canActivate: [authGuard, roleGuard],
+    data: { roles: OPERATIONAL_ROLES }
   },
   {
     path: 'usuarios',
     loadComponent: () => import('./features/admin/usuarios/usuarios-list.component').then(m => m.UsuariosListComponent),
-    canActivate: [authGuard]
+    canActivate: [authGuard, roleGuard],
+    data: { roles: ['SUPER_ADMIN'] }
   },
   {
     path: '**',
