@@ -15,10 +15,16 @@ var (
 	ErrMissingPurpose    = errors.New("token sin propósito")
 )
 
+const (
+	AccessTokenPurpose = "access"
+	ResetTokenPurpose  = "password_reset"
+)
+
 type Claims struct {
-	UserID uuid.UUID `json:"user_id"`
-	Email  string    `json:"email"`
-	Rol    string    `json:"rol"`
+	UserID  uuid.UUID `json:"user_id"`
+	Email   string    `json:"email"`
+	Rol     string    `json:"rol"`
+	Purpose string    `json:"purpose"`
 	jwt.RegisteredClaims
 }
 
@@ -36,9 +42,10 @@ func NewJWTManager(secret string, expiryHours int) *JWTManager {
 
 func (m *JWTManager) GenerateToken(userID uuid.UUID, email, rol string) (string, error) {
 	claims := &Claims{
-		UserID: userID,
-		Email:  email,
-		Rol:    rol,
+		UserID:  userID,
+		Email:   email,
+		Rol:     rol,
+		Purpose: AccessTokenPurpose,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(m.expiryTime)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
@@ -64,7 +71,7 @@ func (m *JWTManager) GenerateResetToken(userID uuid.UUID, email string) (string,
 	claims := &ResetClaims{
 		UserID:  userID,
 		Email:   email,
-		Purpose: "password_reset",
+		Purpose: ResetTokenPurpose,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(15 * time.Minute)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
@@ -102,7 +109,7 @@ func (m *JWTManager) ValidateResetToken(tokenString string) (*ResetClaims, error
 		return nil, ErrMissingPurpose
 	}
 
-	if claims.Purpose != "password_reset" {
+	if claims.Purpose != ResetTokenPurpose {
 		return nil, ErrInvalidPurpose
 	}
 
@@ -127,6 +134,11 @@ func (m *JWTManager) ValidateToken(tokenString string) (*Claims, error) {
 	claims, ok := token.Claims.(*Claims)
 	if !ok || !token.Valid {
 		return nil, ErrInvalidToken
+	}
+
+	// Only tokens explicitly issued as access tokens may authenticate requests.
+	if claims.Purpose != AccessTokenPurpose {
+		return nil, ErrInvalidPurpose
 	}
 
 	return claims, nil

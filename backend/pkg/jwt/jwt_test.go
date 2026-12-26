@@ -81,13 +81,13 @@ func TestValidateResetToken_AuthTokenFailsAsResetToken(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// Try to validate it as a reset token — should fail (no Purpose field)
+	// Try to validate it as a reset token — should fail (access purpose)
 	_, err = mgr.ValidateResetToken(authToken)
 	if err == nil {
 		t.Error("expected error when validating auth token as reset token")
 	}
 
-	if err != ErrMissingPurpose {
-		t.Errorf("expected ErrMissingPurpose, got %v", err)
+	if err != ErrInvalidPurpose {
+		t.Errorf("expected ErrInvalidPurpose, got %v", err)
 	}
 }
