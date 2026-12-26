@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
@@ -169,10 +170,10 @@ func (h *AuthHandler) ResetPassword(c *fiber.Ctx) error {
 	}
 
 	// Validate password length
-	if len(req.Password) < 6 {
+	if len(req.Password) < MinPasswordLength {
 		return c.Status(fiber.StatusBadRequest).JSON(dto.ErrorResponse{
 			Error:   "weak_password",
-			Message: "La contraseña debe tener al menos 6 caracteres",
+			Message: "La contraseña debe tener al menos 8 caracteres",
 		})
 	}
 
@@ -191,6 +192,29 @@ func (h *AuthHandler) ResetPassword(c *fiber.Ctx) error {
 				Message: "El token de recuperación es inválido",
 			})
 		}
+	}
+
+	// The token must belong to an existing active user and must predate the
+	// user's last update (a password reset updates updated_at, making the token
+	// single-use).
+	user, err := h.userService.GetByID(c.Context(), claims.UserID)
+	if err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(dto.ErrorResponse{
+			Error:   "invalid_token",
+			Message: "El token de recuperación es inválido",
+		})
+	}
+	if !user.Activo {
+		return c.Status(fiber.StatusForbidden).JSON(dto.ErrorResponse{
+			Error:   "user_inactive",
+			Message: "Usuario inactivo",
+		})
+	}
+	if claims.IssuedAt == nil || user.UpdatedAt.After(claims.IssuedAt.Time.Add(time.Second)) {
+		return c.Status(fiber.StatusBadRequest).JSON(dto.ErrorResponse{
+			Error:   "token_used",
+			Message: "El token de recuperación ya fue utilizado o es inválido",
+		})
 	}
 
 	// Update password (service hashes internally)
