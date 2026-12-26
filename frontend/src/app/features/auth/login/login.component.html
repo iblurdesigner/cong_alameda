@@ -1,0 +1,86 @@
+<div class="auth-page">
+  <div class="auth-card">
+    <div class="auth-brand">
+    <div class="brand-mark">
+      <span class="material-symbols-outlined" aria-hidden="true">hub</span>
+    </div>
+    <h1>App Congregación Alameda</h1>
+    <p>Sistema de Gestión del Superintendente de Servicio</p>
+    </div>
+
+  <form (ngSubmit)="onSubmit()" class="auth-form">
+    @if (error()) {
+      <div
+        class="auth-alert"
+        [class.error]="alertKind() === 'error'"
+        [class.warning]="alertKind() === 'warning'"
+        [class.info]="alertKind() === 'info'"
+        role="alert"
+      >
+        {{ error() }}
+      </div>
+    }
+
+    <div class="auth-field">
+      <label for="email">Correo electrónico</label>
+      <div class="input-wrap">
+        <span class="material-symbols-outlined field-icon" aria-hidden="true">mail</span>
+        <input
+          type="email"
+          id="email"
+          name="email"
+          [(ngModel)]="email"
+          placeholder="correo@ejemplo.com"
+          autocomplete="email"
+          required
+        />
+      </div>
+    </div>
+
+    <div class="auth-field">
+      <div class="field-label-row">
+        <label for="password">Contraseña</label>
+        <button type="button" class="auth-link" (click)="goToRecovery()">
+          ¿Olvidaste tu contraseña?
+        </button>
+      </div>
+      <div class="input-wrap">
+        <span class="material-symbols-outlined field-icon" aria-hidden="true">lock</span>
+        <input
+          [type]="showPassword() ? 'text' : 'password'"
+          id="password"
+          name="password"
+          [(ngModel)]="password"
+          placeholder="Tu contraseña"
+          autocomplete="current-password"
+          required
+        />
+        <button
+          type="button"
+          class="toggle-password"
+          (click)="togglePasswordVisibility()"
+          [attr.aria-label]="showPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+        >
+          <span class="material-symbols-outlined" aria-hidden="true">
+            {{ showPassword() ? 'visibility_off' : 'visibility' }}
+          </span>
+        </button>
+      </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary auth-submit" [disabled]="loading()">
+      @if (loading()) {
+        <span class="spinner-inline" aria-hidden="true"></span>
+        Ingresando…
+      } @else {
+        Ingresar
+      }
+    </button>
+  </form>
+
+  <p class="auth-footer">
+    ¿No tienes cuenta?
+    <a routerLink="/registro" class="auth-link">Regístrate aquí</a>
+  </p>
+  </div>
+</div>

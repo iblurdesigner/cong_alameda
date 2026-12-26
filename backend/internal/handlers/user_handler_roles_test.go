@@ -24,7 +24,15 @@ type fakeUserServiceForRoles struct {
 	deleteID     uuid.UUID
 }
 
-func (f *fakeUserServiceForRoles) List(_ context.Context, _ *models.Rol, _ *bool) ([]*models.User, error) {
+func (f *fakeUserServiceForRoles) List(_ context.Context, _ *models.Rol, _ *bool, _ *models.EstadoAprobacion) ([]*models.User, error) {
+	return nil, nil
+}
+
+func (f *fakeUserServiceForRoles) Approve(_ context.Context, _ uuid.UUID, _ *models.Rol) (*models.User, error) {
+	return nil, nil
+}
+
+func (f *fakeUserServiceForRoles) Reject(_ context.Context, _ uuid.UUID) (*models.User, error) {
 	return nil, nil
 }
 

@@ -13,12 +13,29 @@ type User struct {
 	TelefonoValidado       bool      `json:"telefono_validado" db:"telefono_validado"`
 	Email                  string    `json:"email" db:"email"`
 	Password               string    `json:"-" db:"password"`
-	Rol                    Rol       `json:"rol" db:"rol"`
-	Activo                 bool      `json:"activo" db:"activo"`
+	Rol                    Rol               `json:"rol" db:"rol"`
+	Activo                 bool              `json:"activo" db:"activo"`
+	EstadoAprobacion       EstadoAprobacion  `json:"estado_aprobacion" db:"estado_aprobacion"`
 	NotificacionesEmail    bool      `json:"notificaciones_email" db:"notificaciones_email"`
 	NotificacionesWhatsapp bool      `json:"notificaciones_whatsapp" db:"notificaciones_whatsapp"`
 	CreatedAt              time.Time `json:"created_at" db:"created_at"`
 	UpdatedAt              time.Time `json:"updated_at" db:"updated_at"`
+}
+
+type EstadoAprobacion string
+
+const (
+	EstadoAprobacionPendiente EstadoAprobacion = "PENDIENTE"
+	EstadoAprobacionAprobado  EstadoAprobacion = "APROBADO"
+	EstadoAprobacionRechazado EstadoAprobacion = "RECHAZADO"
+)
+
+func (e EstadoAprobacion) IsValid() bool {
+	switch e {
+	case EstadoAprobacionPendiente, EstadoAprobacionAprobado, EstadoAprobacionRechazado:
+		return true
+	}
+	return false
 }
 
 type Rol string

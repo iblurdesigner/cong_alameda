@@ -13,6 +13,7 @@ export interface User {
   email: string;
   rol: 'SUPER_ADMIN' | 'SUPERINTENDENTE' | 'ANCIANO' | 'VISITANTE';
   activo: boolean;
+  estado_aprobacion?: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO';
   notificaciones_email: boolean;
   notificaciones_whatsapp: boolean;
 }
@@ -58,6 +59,10 @@ export class AuthService {
 
   login(email: string, password: string) {
     return this.http.post<LoginResponse>(`${environment.apiUrl}/auth/login`, { email, password });
+  }
+
+  register(data: { nombre: string; email: string; password: string; telefono?: string }) {
+    return this.http.post<{ message: string }>(`${environment.apiUrl}/auth/register`, data);
   }
 
   requestRecovery(email: string) {

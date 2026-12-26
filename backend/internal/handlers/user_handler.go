@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
@@ -9,6 +10,7 @@ import (
 	"cong-alameda-backend/internal/dto"
 	"cong-alameda-backend/internal/models"
 	"cong-alameda-backend/internal/repositories"
+	"cong-alameda-backend/internal/services"
 )
 
 type UserHandler struct {
@@ -16,12 +18,14 @@ type UserHandler struct {
 }
 
 type userHandlerUserService interface {
-	List(ctx context.Context, rol *models.Rol, activo *bool) ([]*models.User, error)
+	List(ctx context.Context, rol *models.Rol, activo *bool, estadoAprobacion *models.EstadoAprobacion) ([]*models.User, error)
 	GetVisitantes(ctx context.Context) ([]*models.User, error)
 	GetByID(ctx context.Context, id uuid.UUID) (*models.User, error)
 	Create(ctx context.Context, user *models.User) error
 	Update(ctx context.Context, id uuid.UUID, updates map[string]interface{}) (*models.User, error)
 	Delete(ctx context.Context, id uuid.UUID) error
+	Approve(ctx context.Context, id uuid.UUID, rol *models.Rol) (*models.User, error)
+	Reject(ctx context.Context, id uuid.UUID) (*models.User, error)
 }
 
 func NewUserHandler(userService userHandlerUserService) *UserHandler {
@@ -45,7 +49,19 @@ func callerID(c *fiber.Ctx) string {
 // List returns all users
 // GET /api/users
 func (h *UserHandler) List(c *fiber.Ctx) error {
-	users, err := h.userService.List(c.Context(), nil, nil)
+	var estadoAprobacion *models.EstadoAprobacion
+	if q := c.Query("estado_aprobacion"); q != "" {
+		estado := models.EstadoAprobacion(q)
+		if !estado.IsValid() {
+			return c.Status(fiber.StatusBadRequest).JSON(dto.ErrorResponse{
+				Error:   "validation_error",
+				Message: "estado_aprobacion inválido. Valores: PENDIENTE, APROBADO, RECHAZADO",
+			})
+		}
+		estadoAprobacion = &estado
+	}
+
+	users, err := h.userService.List(c.Context(), nil, nil, estadoAprobacion)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(dto.ErrorResponse{
 			Error:   "internal_error",
@@ -216,24 +232,31 @@ func (h *UserHandler) Update(c *fiber.Ctx) error {
 			Message: "Solo un SUPER_ADMIN puede cambiar roles",
 		})
 	}
-	if caller != string(models.RolSuperAdmin) {
-		target, err := h.userService.GetByID(c.Context(), id)
-		if err != nil {
-			if err == repositories.ErrUserNotFound {
-				return c.Status(fiber.StatusNotFound).JSON(dto.ErrorResponse{
-					Error:   "not_found",
-					Message: "Usuario no encontrado",
-				})
-			}
-			return c.Status(fiber.StatusInternalServerError).JSON(dto.ErrorResponse{
-				Error:   "internal_error",
-				Message: "Error al obtener usuario",
+	target, targetErr := h.userService.GetByID(c.Context(), id)
+	if targetErr != nil {
+		if targetErr == repositories.ErrUserNotFound {
+			return c.Status(fiber.StatusNotFound).JSON(dto.ErrorResponse{
+				Error:   "not_found",
+				Message: "Usuario no encontrado",
 			})
 		}
+		return c.Status(fiber.StatusInternalServerError).JSON(dto.ErrorResponse{
+			Error:   "internal_error",
+			Message: "Error al obtener usuario",
+		})
+	}
+
+	if caller != string(models.RolSuperAdmin) {
 		if target.Rol == models.RolSuperAdmin {
 			return c.Status(fiber.StatusForbidden).JSON(dto.ErrorResponse{
 				Error:   "forbidden",
 				Message: "No tienes permiso para modificar a un SUPER_ADMIN",
+			})
+		}
+		if target.EstadoAprobacion != models.EstadoAprobacionAprobado {
+			return c.Status(fiber.StatusForbidden).JSON(dto.ErrorResponse{
+				Error:   "forbidden",
+				Message: "Solo un SUPER_ADMIN puede modificar usuarios pendientes o rechazados",
 			})
 		}
 	}
@@ -342,4 +365,106 @@ func (h *UserHandler) Delete(c *fiber.Ctx) error {
 	}
 
 	return c.SendStatus(fiber.StatusNoContent)
+}
+
+// Approve activates a pending self-registered user.
+// POST /api/users/:id/approve
+func (h *UserHandler) Approve(c *fiber.Ctx) error {
+	if callerRole(c) != string(models.RolSuperAdmin) {
+		return c.Status(fiber.StatusForbidden).JSON(dto.ErrorResponse{
+			Error:   "forbidden",
+			Message: "Solo un SUPER_ADMIN puede aprobar registros",
+		})
+	}
+
+	id, err := uuid.Parse(c.Params("id"))
+	if err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(dto.ErrorResponse{
+			Error:   "invalid_id",
+			Message: "ID de usuario inválido",
+		})
+	}
+
+	var req dto.ApproveUserRequest
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(dto.ErrorResponse{
+			Error:   "bad_request",
+			Message: "Datos inválidos",
+		})
+	}
+
+	var rol *models.Rol
+	if req.Rol != nil && *req.Rol != "" {
+		r := models.Rol(*req.Rol)
+		if !r.IsValid() {
+			return c.Status(fiber.StatusBadRequest).JSON(dto.ErrorResponse{
+				Error:   "validation_error",
+				Message: "Rol inválido",
+			})
+		}
+		rol = &r
+	}
+
+	user, err := h.userService.Approve(c.Context(), id, rol)
+	if err != nil {
+		if err == repositories.ErrUserNotFound {
+			return c.Status(fiber.StatusNotFound).JSON(dto.ErrorResponse{
+				Error:   "not_found",
+				Message: "Usuario no encontrado",
+			})
+		}
+		if errors.Is(err, services.ErrUserNotPending) {
+			return c.Status(fiber.StatusBadRequest).JSON(dto.ErrorResponse{
+				Error:   "not_pending",
+				Message: "El usuario no está pendiente de aprobación",
+			})
+		}
+		return c.Status(fiber.StatusInternalServerError).JSON(dto.ErrorResponse{
+			Error:   "internal_error",
+			Message: "Error al aprobar usuario",
+		})
+	}
+
+	return c.JSON(dto.ToUserResponse(user))
+}
+
+// Reject declines a pending self-registered user.
+// POST /api/users/:id/reject
+func (h *UserHandler) Reject(c *fiber.Ctx) error {
+	if callerRole(c) != string(models.RolSuperAdmin) {
+		return c.Status(fiber.StatusForbidden).JSON(dto.ErrorResponse{
+			Error:   "forbidden",
+			Message: "Solo un SUPER_ADMIN puede rechazar registros",
+		})
+	}
+
+	id, err := uuid.Parse(c.Params("id"))
+	if err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(dto.ErrorResponse{
+			Error:   "invalid_id",
+			Message: "ID de usuario inválido",
+		})
+	}
+
+	user, err := h.userService.Reject(c.Context(), id)
+	if err != nil {
+		if err == repositories.ErrUserNotFound {
+			return c.Status(fiber.StatusNotFound).JSON(dto.ErrorResponse{
+				Error:   "not_found",
+				Message: "Usuario no encontrado",
+			})
+		}
+		if errors.Is(err, services.ErrUserNotPending) {
+			return c.Status(fiber.StatusBadRequest).JSON(dto.ErrorResponse{
+				Error:   "not_pending",
+				Message: "El usuario no está pendiente de aprobación",
+			})
+		}
+		return c.Status(fiber.StatusInternalServerError).JSON(dto.ErrorResponse{
+			Error:   "internal_error",
+			Message: "Error al rechazar usuario",
+		})
+	}
+
+	return c.JSON(dto.ToUserResponse(user))
 }

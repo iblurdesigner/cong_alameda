@@ -26,14 +26,66 @@ func NewUserRepository(db *pgxpool.Pool) *UserRepository {
 	return &UserRepository{db: db}
 }
 
+const userSelectColumns = `id, nombre, telefono, telefono_validado, email, password, rol, activo, estado_aprobacion,
+	notificaciones_email, notificaciones_whatsapp, created_at, updated_at`
+
+func scanUser(row pgx.Row) (*models.User, error) {
+	user := &models.User{}
+	err := row.Scan(
+		&user.ID,
+		&user.Nombre,
+		&user.Telefono,
+		&user.TelefonoValidado,
+		&user.Email,
+		&user.Password,
+		&user.Rol,
+		&user.Activo,
+		&user.EstadoAprobacion,
+		&user.NotificacionesEmail,
+		&user.NotificacionesWhatsapp,
+		&user.CreatedAt,
+		&user.UpdatedAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return user, nil
+}
+
+func scanUserRows(rows pgx.Rows) (*models.User, error) {
+	user := &models.User{}
+	err := rows.Scan(
+		&user.ID,
+		&user.Nombre,
+		&user.Telefono,
+		&user.TelefonoValidado,
+		&user.Email,
+		&user.Password,
+		&user.Rol,
+		&user.Activo,
+		&user.EstadoAprobacion,
+		&user.NotificacionesEmail,
+		&user.NotificacionesWhatsapp,
+		&user.CreatedAt,
+		&user.UpdatedAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return user, nil
+}
+
 func (r *UserRepository) Create(ctx context.Context, user *models.User) error {
 	query := `
-		INSERT INTO users (id, nombre, telefono, email, password, rol, activo)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		INSERT INTO users (id, nombre, telefono, email, password, rol, activo, estado_aprobacion)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		RETURNING created_at, updated_at
 	`
 
 	user.ID = uuid.New()
+	if user.EstadoAprobacion == "" {
+		user.EstadoAprobacion = models.EstadoAprobacionAprobado
+	}
 	err := r.db.QueryRow(ctx, query,
 		user.ID,
 		user.Nombre,
@@ -42,6 +94,7 @@ func (r *UserRepository) Create(ctx context.Context, user *models.User) error {
 		user.Password,
 		user.Rol,
 		user.Activo,
+		user.EstadoAprobacion,
 	).Scan(&user.CreatedAt, &user.UpdatedAt)
 
 	if err != nil {
@@ -55,29 +108,9 @@ func (r *UserRepository) Create(ctx context.Context, user *models.User) error {
 }
 
 func (r *UserRepository) GetByID(ctx context.Context, id uuid.UUID) (*models.User, error) {
-	query := `
-		SELECT id, nombre, telefono, telefono_validado, email, password, rol, activo,
-		       notificaciones_email, notificaciones_whatsapp, created_at, updated_at
-		FROM users
-		WHERE id = $1
-	`
+	query := `SELECT ` + userSelectColumns + ` FROM users WHERE id = $1`
 
-	user := &models.User{}
-	err := r.db.QueryRow(ctx, query, id).Scan(
-		&user.ID,
-		&user.Nombre,
-		&user.Telefono,
-		&user.TelefonoValidado,
-		&user.Email,
-		&user.Password,
-		&user.Rol,
-		&user.Activo,
-		&user.NotificacionesEmail,
-		&user.NotificacionesWhatsapp,
-		&user.CreatedAt,
-		&user.UpdatedAt,
-	)
-
+	user, err := scanUser(r.db.QueryRow(ctx, query, id))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrUserNotFound
@@ -89,29 +122,9 @@ func (r *UserRepository) GetByID(ctx context.Context, id uuid.UUID) (*models.Use
 }
 
 func (r *UserRepository) GetByEmail(ctx context.Context, email string) (*models.User, error) {
-	query := `
-		SELECT id, nombre, telefono, telefono_validado, email, password, rol, activo,
-		       notificaciones_email, notificaciones_whatsapp, created_at, updated_at
-		FROM users
-		WHERE LOWER(email) = LOWER($1)
-	`
+	query := `SELECT ` + userSelectColumns + ` FROM users WHERE LOWER(email) = LOWER($1)`
 
-	user := &models.User{}
-	err := r.db.QueryRow(ctx, query, email).Scan(
-		&user.ID,
-		&user.Nombre,
-		&user.Telefono,
-		&user.TelefonoValidado,
-		&user.Email,
-		&user.Password,
-		&user.Rol,
-		&user.Activo,
-		&user.NotificacionesEmail,
-		&user.NotificacionesWhatsapp,
-		&user.CreatedAt,
-		&user.UpdatedAt,
-	)
-
+	user, err := scanUser(r.db.QueryRow(ctx, query, email))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrUserNotFound
@@ -122,13 +135,8 @@ func (r *UserRepository) GetByEmail(ctx context.Context, email string) (*models.
 	return user, nil
 }
 
-func (r *UserRepository) List(ctx context.Context, rol *models.Rol, activo *bool) ([]*models.User, error) {
-	query := `
-		SELECT id, nombre, telefono, telefono_validado, email, password, rol, activo,
-		       notificaciones_email, notificaciones_whatsapp, created_at, updated_at
-		FROM users
-		WHERE 1=1
-	`
+func (r *UserRepository) List(ctx context.Context, rol *models.Rol, activo *bool, estadoAprobacion *models.EstadoAprobacion) ([]*models.User, error) {
+	query := `SELECT ` + userSelectColumns + ` FROM users WHERE 1=1`
 	args := []interface{}{}
 	argNum := 1
 
@@ -144,6 +152,12 @@ func (r *UserRepository) List(ctx context.Context, rol *models.Rol, activo *bool
 		argNum++
 	}
 
+	if estadoAprobacion != nil {
+		query += fmt.Sprintf(" AND estado_aprobacion = $%d", argNum)
+		args = append(args, *estadoAprobacion)
+		argNum++
+	}
+
 	query += " ORDER BY nombre ASC"
 
 	rows, err := r.db.Query(ctx, query, args...)
@@ -154,21 +168,7 @@ func (r *UserRepository) List(ctx context.Context, rol *models.Rol, activo *bool
 
 	var users []*models.User
 	for rows.Next() {
-		user := &models.User{}
-		err := rows.Scan(
-			&user.ID,
-			&user.Nombre,
-			&user.Telefono,
-			&user.TelefonoValidado,
-			&user.Email,
-			&user.Password,
-			&user.Rol,
-			&user.Activo,
-			&user.NotificacionesEmail,
-			&user.NotificacionesWhatsapp,
-			&user.CreatedAt,
-			&user.UpdatedAt,
-		)
+		user, err := scanUserRows(rows)
 		if err != nil {
 			return nil, fmt.Errorf("error scanning user: %w", err)
 		}
@@ -196,24 +196,9 @@ func (r *UserRepository) Update(ctx context.Context, id uuid.UUID, updates map[s
 
 	query += updatesSQL + fmt.Sprintf(" WHERE id = $%d", argNum)
 	args = append(args, id)
-	query += " RETURNING id, nombre, telefono, telefono_validado, email, password, rol, activo, notificaciones_email, notificaciones_whatsapp, created_at, updated_at"
+	query += " RETURNING " + userSelectColumns
 
-	user := &models.User{}
-	err := r.db.QueryRow(ctx, query, args...).Scan(
-		&user.ID,
-		&user.Nombre,
-		&user.Telefono,
-		&user.TelefonoValidado,
-		&user.Email,
-		&user.Password,
-		&user.Rol,
-		&user.Activo,
-		&user.NotificacionesEmail,
-		&user.NotificacionesWhatsapp,
-		&user.CreatedAt,
-		&user.UpdatedAt,
-	)
-
+	user, err := scanUser(r.db.QueryRow(ctx, query, args...))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrUserNotFound
@@ -239,13 +224,9 @@ func (r *UserRepository) Delete(ctx context.Context, id uuid.UUID) error {
 }
 
 func (r *UserRepository) GetVisitantes(ctx context.Context) ([]*models.User, error) {
-	query := `
-		SELECT id, nombre, telefono, telefono_validado, email, password, rol, activo,
-		       notificaciones_email, notificaciones_whatsapp, created_at, updated_at
-		FROM users
-		WHERE rol = 'VISITANTE' AND activo = true
-		ORDER BY nombre ASC
-	`
+	query := `SELECT ` + userSelectColumns + ` FROM users
+		WHERE rol = 'VISITANTE' AND activo = true AND estado_aprobacion = 'APROBADO'
+		ORDER BY nombre ASC`
 
 	rows, err := r.db.Query(ctx, query)
 	if err != nil {
@@ -255,21 +236,7 @@ func (r *UserRepository) GetVisitantes(ctx context.Context) ([]*models.User, err
 
 	var users []*models.User
 	for rows.Next() {
-		user := &models.User{}
-		err := rows.Scan(
-			&user.ID,
-			&user.Nombre,
-			&user.Telefono,
-			&user.TelefonoValidado,
-			&user.Email,
-			&user.Password,
-			&user.Rol,
-			&user.Activo,
-			&user.NotificacionesEmail,
-			&user.NotificacionesWhatsapp,
-			&user.CreatedAt,
-			&user.UpdatedAt,
-		)
+		user, err := scanUserRows(rows)
 		if err != nil {
 			return nil, fmt.Errorf("error scanning visitante: %w", err)
 		}

@@ -17,6 +17,22 @@ type LoginResponse struct {
 	User  *UserResponse `json:"user"`
 }
 
+type RegisterRequest struct {
+	Nombre   string  `json:"nombre"`
+	Email    string  `json:"email"`
+	Password string  `json:"password"`
+	Telefono *string `json:"telefono,omitempty"`
+}
+
+type RegisterResponse struct {
+	Message string        `json:"message"`
+	User    *UserResponse `json:"user,omitempty"`
+}
+
+type ApproveUserRequest struct {
+	Rol *string `json:"rol,omitempty"`
+}
+
 // ========== User DTOs ==========
 
 type UserResponse struct {
@@ -27,6 +43,7 @@ type UserResponse struct {
 	Email                  string    `json:"email"`
 	Rol                    string    `json:"rol"`
 	Activo                 bool      `json:"activo"`
+	EstadoAprobacion       string    `json:"estado_aprobacion"`
 	NotificacionesEmail    bool      `json:"notificaciones_email"`
 	NotificacionesWhatsapp bool      `json:"notificaciones_whatsapp"`
 }
@@ -258,6 +275,14 @@ func ToCasaResponse(c *models.Casa) CasaResponse {
 	}
 }
 
+func ToUserResponsePtr(u *models.User) *UserResponse {
+	if u == nil {
+		return nil
+	}
+	r := ToUserResponse(u)
+	return &r
+}
+
 func ToUserResponse(u *models.User) UserResponse {
 	return UserResponse{
 		ID:                     u.ID,
@@ -267,6 +292,7 @@ func ToUserResponse(u *models.User) UserResponse {
 		Email:                  u.Email,
 		Rol:                    string(u.Rol),
 		Activo:                 u.Activo,
+		EstadoAprobacion:       string(u.EstadoAprobacion),
 		NotificacionesEmail:    u.NotificacionesEmail,
 		NotificacionesWhatsapp: u.NotificacionesWhatsapp,
 	}

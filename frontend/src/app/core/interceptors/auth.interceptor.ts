@@ -18,6 +18,7 @@ const isApiRequest = (url: string): boolean => {
 const isAuthEndpoint = (url: string): boolean => {
   return (
     url.includes('/auth/login') ||
+    url.includes('/auth/register') ||
     url.includes('/auth/recover-request') ||
     url.includes('/auth/recover-password')
   );

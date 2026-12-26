@@ -1,182 +1,75 @@
 import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
+import { HttpErrorResponse } from '@angular/common/http';
 import { AuthService, LoginResponse } from '../../../core/services/auth.service';
+
+type LoginAlertKind = 'error' | 'warning' | 'info';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CommonModule, FormsModule],
-  template: `
-    <div class="login-container">
-      <div class="login-card">
-        <div class="login-header">
-          <h1>App Congregación Alameda</h1>
-          <p>Sistema de Gestión del Superintendente de Servicio</p>
-        </div>
-        
-        <form (ngSubmit)="onSubmit()" class="login-form">
-          @if (error()) {
-            <div class="error-message">
-              {{ error() }}
-            </div>
-          }
-
-          <div class="forgot-password">
-            <button type="button" class="btn-link" (click)="goToRecovery()">
-              ¿Olvidaste tu contraseña?
-            </button>
-          </div>
-          
-          <div class="form-group">
-            <label for="email">Correo Electrónico</label>
-            <input 
-              type="email" 
-              id="email" 
-              name="email" 
-              [(ngModel)]="email"
-              placeholder="correo@ejemplo.com"
-              required
-            />
-          </div>
-          
-          <div class="form-group">
-            <label for="password">Contraseña</label>
-            <input 
-              type="password" 
-              id="password" 
-              name="password" 
-              [(ngModel)]="password"
-              placeholder="Tu contraseña"
-              required
-            />
-          </div>
-          
-          <button 
-            type="submit" 
-            class="btn btn-primary btn-block"
-            [disabled]="loading()"
-          >
-            @if (loading()) {
-              <span class="spinner"></span>
-              Ingresando...
-            } @else {
-              Ingresar
-            }
-          </button>
-        </form>
-      </div>
-    </div>
-  `,
-  styles: [`
-    .login-container {
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-      padding: 1rem;
-    }
-    
-    .login-card {
-      background: var(--surface-color);
-      border-radius: var(--radius-xl);
-      box-shadow: var(--shadow-lg);
-      padding: 2.5rem;
-      width: 100%;
-      max-width: 400px;
-    }
-    
-    .login-header {
-      text-align: center;
-      margin-bottom: 2rem;
-      
-      h1 {
-        font-size: 1.5rem;
-        font-weight: 700;
-        color: var(--text-primary);
-        margin-bottom: 0.5rem;
-      }
-      
-      p {
-        color: var(--text-secondary);
-        font-size: 0.875rem;
-      }
-    }
-    
-    .login-form {
-      .form-group {
-        margin-bottom: 1.25rem;
-      }
-      
-      .btn-block {
-        width: 100%;
-        padding: 0.875rem;
-        font-size: 1rem;
-      }
-    }
-    
-    .error-message {
-      background: rgba(239, 68, 68, 0.1);
-      color: var(--danger-color);
-      padding: 0.75rem;
-      border-radius: var(--radius-md);
-      margin-bottom: 1rem;
-      font-size: 0.875rem;
-      text-align: center;
-    }
-
-    .forgot-password {
-      text-align: center;
-      margin-bottom: 1rem;
-
-      .btn-link {
-        background: none;
-        border: none;
-        color: var(--primary-color);
-        font-size: 0.875rem;
-        cursor: pointer;
-        text-decoration: underline;
-
-        &:hover {
-          color: var(--primary-hover);
-        }
-      }
-    }
-  `]
+  imports: [CommonModule, FormsModule, RouterLink],
+  templateUrl: './login.component.html',
+  styleUrl: './login.component.scss',
 })
 export class LoginComponent {
   private authService = inject(AuthService);
   private router = inject(Router);
-  
+
   email = '';
   password = '';
+  showPassword = signal(false);
   loading = signal(false);
   error = signal<string | null>(null);
-  
-  goToRecovery() {
+  alertKind = signal<LoginAlertKind>('error');
+
+  goToRecovery(): void {
     void this.router.navigate(['/recovery']);
   }
 
-  onSubmit() {
+  togglePasswordVisibility(): void {
+    this.showPassword.update((v) => !v);
+  }
+
+  onSubmit(): void {
     if (!this.email || !this.password) {
+      this.alertKind.set('error');
       this.error.set('Por favor complete todos los campos');
       return;
     }
-    
+
     this.loading.set(true);
     this.error.set(null);
-    
+
     this.authService.login(this.email, this.password).subscribe({
       next: (response: LoginResponse) => {
         this.authService.setAuth(response.token, response.user);
         void this.router.navigate(['/dashboard']);
       },
-      error: (err: { error?: { message?: string } }) => {
+      error: (err: HttpErrorResponse) => {
         this.loading.set(false);
+        const code = err.error?.error as string | undefined;
+        if (code === 'pending_approval') {
+          this.alertKind.set('warning');
+          this.error.set(
+            err.error?.message ||
+              'Tu cuenta está pendiente de aprobación por un administrador.',
+          );
+          return;
+        }
+        if (code === 'account_rejected') {
+          this.alertKind.set('info');
+          this.error.set(
+            err.error?.message ||
+              'Tu solicitud de registro fue rechazada. Contacta al superintendente si necesitas ayuda.',
+          );
+          return;
+        }
+        this.alertKind.set('error');
         this.error.set(err.error?.message || 'Credenciales inválidas');
-      }
+      },
     });
   }
 }

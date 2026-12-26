@@ -87,6 +87,28 @@ func TestLogin_InactiveUserReturnsUniform401(t *testing.T) {
 	}
 }
 
+func TestLogin_PendingApprovalReturns403(t *testing.T) {
+	userSvc := &mockRecoveryUserService{
+		loginFunc: func(_ context.Context, _, _ string) (*services.LoginResult, error) {
+			return nil, services.ErrPendingApproval
+		},
+	}
+	handler := NewAuthHandler(userSvc, jwt.NewJWTManager("test-secret", 1), &mockRecoveryEmailService{}, services.NewRateLimiter(time.Minute))
+	app := fiber.New()
+	app.Post("/login", handler.Login)
+
+	body, _ := json.Marshal(map[string]string{"email": "pending@example.com", "password": "password123"})
+	req := httptest.NewRequest(fiber.MethodPost, "/login", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatalf("app.Test: %v", err)
+	}
+	if resp.StatusCode != fiber.StatusForbidden {
+		t.Fatalf("expected 403 for pending user, got %d", resp.StatusCode)
+	}
+}
+
 func TestLogin_WeakPasswordStillRequiresNonEmpty(t *testing.T) {
 	userSvc := &mockRecoveryUserService{}
 	handler := NewAuthHandler(userSvc, jwt.NewJWTManager("test-secret", 1), &mockRecoveryEmailService{}, services.NewRateLimiter(time.Minute))

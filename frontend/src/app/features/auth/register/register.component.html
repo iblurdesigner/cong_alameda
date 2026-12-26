@@ -1,0 +1,140 @@
+<div class="auth-page">
+  <div class="auth-card">
+    <div class="auth-brand">
+      <div class="brand-mark">
+        <span class="material-symbols-outlined" aria-hidden="true">person_add</span>
+      </div>
+      <h1>Crear cuenta</h1>
+      <p>Regístrate para solicitar acceso. Un super administrador revisará tu solicitud.</p>
+    </div>
+
+    @if (submitted()) {
+      <div class="auth-alert success" role="status">
+        <p><strong>Solicitud enviada.</strong></p>
+        <p>Tu registro quedó pendiente de aprobación. Cuando un administrador la apruebe, podrás iniciar sesión con tu correo y contraseña.</p>
+      </div>
+      <p class="auth-footer">
+        <a routerLink="/login" class="auth-link">Volver a iniciar sesión</a>
+      </p>
+    } @else {
+      <form (ngSubmit)="onSubmit()" class="auth-form">
+        @if (error()) {
+          <div class="auth-alert error" role="alert">{{ error() }}</div>
+        }
+
+        <div class="auth-field">
+          <label for="nombre">Nombre completo</label>
+          <div class="input-wrap">
+            <span class="material-symbols-outlined field-icon" aria-hidden="true">badge</span>
+            <input
+              type="text"
+              id="nombre"
+              name="nombre"
+              [(ngModel)]="nombre"
+              placeholder="Tu nombre"
+              autocomplete="name"
+              required
+            />
+          </div>
+        </div>
+
+        <div class="auth-field">
+          <label for="reg-email">Correo electrónico</label>
+          <div class="input-wrap">
+            <span class="material-symbols-outlined field-icon" aria-hidden="true">mail</span>
+            <input
+              type="email"
+              id="reg-email"
+              name="email"
+              [(ngModel)]="email"
+              placeholder="correo@ejemplo.com"
+              autocomplete="email"
+              required
+            />
+          </div>
+        </div>
+
+        <div class="auth-field">
+          <label for="telefono">Teléfono (opcional)</label>
+          <div class="input-wrap">
+            <span class="material-symbols-outlined field-icon" aria-hidden="true">call</span>
+            <input
+              type="tel"
+              id="telefono"
+              name="telefono"
+              [(ngModel)]="telefono"
+              placeholder="+593 99 123 4567"
+              autocomplete="tel"
+            />
+          </div>
+        </div>
+
+        <div class="auth-field">
+          <label for="reg-password">Contraseña</label>
+          <div class="input-wrap">
+            <span class="material-symbols-outlined field-icon" aria-hidden="true">lock</span>
+            <input
+              [type]="showPassword() ? 'text' : 'password'"
+              id="reg-password"
+              name="password"
+              [(ngModel)]="password"
+              placeholder="Mínimo 8 caracteres"
+              autocomplete="new-password"
+              required
+              minlength="8"
+            />
+            <button
+              type="button"
+              class="toggle-password"
+              (click)="togglePasswordVisibility()"
+              [attr.aria-label]="showPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+            >
+              <span class="material-symbols-outlined" aria-hidden="true">
+                {{ showPassword() ? 'visibility_off' : 'visibility' }}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <div class="auth-field">
+          <label for="confirm-password">Confirmar contraseña</label>
+          <div class="input-wrap">
+            <span class="material-symbols-outlined field-icon" aria-hidden="true">lock_reset</span>
+            <input
+              type="password"
+              id="confirm-password"
+              name="confirmPassword"
+              [(ngModel)]="confirmPassword"
+              placeholder="Repite la contraseña"
+              autocomplete="new-password"
+              required
+            />
+          </div>
+          @if (!passwordsMatch()) {
+            <small class="auth-alert error" style="text-align: left; padding: 0.5rem 0.65rem;">
+              Las contraseñas no coinciden
+            </small>
+          }
+        </div>
+
+        <button
+          type="submit"
+          class="btn btn-primary auth-submit"
+          [disabled]="loading() || !passwordsMatch()"
+        >
+          @if (loading()) {
+            <span class="spinner-inline" aria-hidden="true"></span>
+            Enviando…
+          } @else {
+            Solicitar acceso
+          }
+        </button>
+      </form>
+
+      <p class="auth-footer">
+        ¿Ya tienes cuenta?
+        <a routerLink="/login" class="auth-link">Inicia sesión</a>
+      </p>
+    }
+  </div>
+</div>

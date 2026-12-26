@@ -9,8 +9,11 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
 
+	"errors"
+
 	"cong-alameda-backend/internal/dto"
 	"cong-alameda-backend/internal/models"
+	"cong-alameda-backend/internal/repositories"
 	"cong-alameda-backend/internal/services"
 	"cong-alameda-backend/pkg/jwt"
 )
@@ -22,6 +25,7 @@ type userService interface {
 	GetByID(ctx context.Context, id uuid.UUID) (*models.User, error)
 	Update(ctx context.Context, id uuid.UUID, updates map[string]interface{}) (*models.User, error)
 	Login(ctx context.Context, email, password string) (*services.LoginResult, error)
+	Register(ctx context.Context, nombre, email, password string, telefono *string) (*models.User, error)
 }
 
 type AuthHandler struct {
@@ -88,6 +92,16 @@ func (h *AuthHandler) Login(c *fiber.Ctx) error {
 				Error:   "invalid_credentials",
 				Message: "Credenciales inválidas",
 			})
+		case services.ErrPendingApproval:
+			return c.Status(fiber.StatusForbidden).JSON(dto.ErrorResponse{
+				Error:   "pending_approval",
+				Message: "Tu cuenta está pendiente de aprobación por un administrador. Te notificaremos cuando puedas ingresar.",
+			})
+		case services.ErrAccountRejected:
+			return c.Status(fiber.StatusForbidden).JSON(dto.ErrorResponse{
+				Error:   "account_rejected",
+				Message: "Tu solicitud de registro fue rechazada. Contacta al superintendente de servicio si crees que es un error.",
+			})
 		default:
 			return c.Status(fiber.StatusInternalServerError).JSON(dto.ErrorResponse{
 				Error:   "internal_error",
@@ -102,14 +116,78 @@ func (h *AuthHandler) Login(c *fiber.Ctx) error {
 
 	return c.Status(fiber.StatusOK).JSON(dto.LoginResponse{
 		Token: result.Token,
-		User: &dto.UserResponse{
-			ID:       result.User.ID,
-			Nombre:   result.User.Nombre,
-			Telefono: result.User.Telefono,
-			Email:    result.User.Email,
-			Rol:      string(result.User.Rol),
-			Activo:   result.User.Activo,
-		},
+		User:  dto.ToUserResponsePtr(result.User),
+	})
+}
+
+const (
+	registerMaxAttempts   = 5
+	registerIPMaxAttempts = 20
+	registerAttemptWindow = 15 * time.Minute
+)
+
+// Register creates a pending self-service account.
+// POST /api/auth/register
+func (h *AuthHandler) Register(c *fiber.Ctx) error {
+	var req dto.RegisterRequest
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(dto.ErrorResponse{
+			Error:   "bad_request",
+			Message: "Datos de solicitud inválidos",
+		})
+	}
+
+	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
+	req.Nombre = strings.TrimSpace(req.Nombre)
+
+	if req.Nombre == "" || req.Email == "" || req.Password == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(dto.ErrorResponse{
+			Error:   "validation_error",
+			Message: "Nombre, email y contraseña son requeridos",
+		})
+	}
+	if len(req.Password) < MinPasswordLength {
+		return c.Status(fiber.StatusBadRequest).JSON(dto.ErrorResponse{
+			Error:   "weak_password",
+			Message: "La contraseña debe tener al menos 8 caracteres",
+		})
+	}
+
+	ipKey := "register-ip:" + c.IP()
+	emailKey := "register:" + c.IP() + ":" + req.Email
+	if h.rateLimiter != nil && (h.rateLimiter.IsBlocked(emailKey, registerMaxAttempts, registerAttemptWindow) ||
+		h.rateLimiter.IsBlocked(ipKey, registerIPMaxAttempts, registerAttemptWindow)) {
+		return c.Status(fiber.StatusTooManyRequests).JSON(dto.ErrorResponse{
+			Error:   "rate_limit",
+			Message: "Demasiados intentos. Intente nuevamente más tarde.",
+		})
+	}
+
+	user, err := h.userService.Register(c.Context(), req.Nombre, req.Email, req.Password, req.Telefono)
+	if err != nil {
+		if h.rateLimiter != nil {
+			h.rateLimiter.RecordFailure(emailKey, registerAttemptWindow)
+			h.rateLimiter.RecordFailure(ipKey, registerAttemptWindow)
+		}
+		if errors.Is(err, repositories.ErrUserEmailExists) {
+			return c.Status(fiber.StatusConflict).JSON(dto.ErrorResponse{
+				Error:   "duplicate_email",
+				Message: "El correo ya está registrado",
+			})
+		}
+		return c.Status(fiber.StatusInternalServerError).JSON(dto.ErrorResponse{
+			Error:   "internal_error",
+			Message: "Error al registrar usuario",
+		})
+	}
+
+	if h.rateLimiter != nil {
+		h.rateLimiter.Reset(emailKey)
+	}
+
+	return c.Status(fiber.StatusCreated).JSON(dto.RegisterResponse{
+		Message: "Registro recibido. Un administrador revisará tu solicitud antes de activar tu cuenta.",
+		User:    dto.ToUserResponsePtr(user),
 	})
 }
 

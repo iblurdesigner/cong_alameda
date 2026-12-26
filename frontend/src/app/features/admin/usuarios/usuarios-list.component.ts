@@ -19,6 +19,44 @@ import { UserService, User, UpdateUserRequest, CreateUserRequest } from '../../.
         </button>
       </div>
 
+      <div class="approval-tabs" role="tablist" aria-label="Filtrar por aprobación">
+        <button
+          type="button"
+          class="approval-tab"
+          [class.active]="approvalFilter() === 'ALL'"
+          (click)="setApprovalFilter('ALL')"
+        >
+          Todos
+        </button>
+        <button
+          type="button"
+          class="approval-tab"
+          [class.active]="approvalFilter() === 'PENDIENTE'"
+          (click)="setApprovalFilter('PENDIENTE')"
+        >
+          Pendientes
+          @if (pendingCount() > 0) {
+            <span class="tab-badge">{{ pendingCount() }}</span>
+          }
+        </button>
+        <button
+          type="button"
+          class="approval-tab"
+          [class.active]="approvalFilter() === 'APROBADO'"
+          (click)="setApprovalFilter('APROBADO')"
+        >
+          Aprobados
+        </button>
+        <button
+          type="button"
+          class="approval-tab"
+          [class.active]="approvalFilter() === 'RECHAZADO'"
+          (click)="setApprovalFilter('RECHAZADO')"
+        >
+          Rechazados
+        </button>
+      </div>
+
       @if (loading()) {
         <div class="loading">Cargando usuarios...</div>
       }
@@ -35,6 +73,7 @@ import { UserService, User, UpdateUserRequest, CreateUserRequest } from '../../.
               <th>Email</th>
               <th>Teléfono</th>
               <th>Rol</th>
+              <th>Aprobación</th>
               <th>Estado</th>
               <th>Notificaciones</th>
               <th>Acciones</th>
@@ -69,11 +108,17 @@ import { UserService, User, UpdateUserRequest, CreateUserRequest } from '../../.
                   </select>
                 </td>
                 <td>
+                  <span class="approval-badge" [attr.data-status]="user.estado_aprobacion">
+                    {{ approvalLabel(user.estado_aprobacion) }}
+                  </span>
+                </td>
+                <td>
                   <button 
                     class="btn-toggle"
                     [class.active]="user.activo"
                     [class.inactive]="!user.activo"
                     (click)="toggleActive(user)"
+                    [disabled]="user.estado_aprobacion === 'PENDIENTE'"
                   >
                     {{ user.activo ? 'Activo' : 'Inactivo' }}
                   </button>
@@ -100,6 +145,23 @@ import { UserService, User, UpdateUserRequest, CreateUserRequest } from '../../.
                 </td>
                 <td>
                   <div class="action-buttons">
+                    @if (user.estado_aprobacion === 'PENDIENTE') {
+                      <select
+                        class="approve-role-select"
+                        [value]="approveRoleFor(user.id)"
+                        (change)="setApproveRole(user.id, $event)"
+                      >
+                        <option value="VISITANTE">VISITANTE</option>
+                        <option value="ANCIANO">ANCIANO</option>
+                        <option value="SUPERINTENDENTE">SUPERINTENDENTE</option>
+                      </select>
+                      <button class="btn-approve" type="button" (click)="approveUser(user)" title="Aprobar">
+                        Aprobar
+                      </button>
+                      <button class="btn-reject" type="button" (click)="rejectUser(user)" title="Rechazar">
+                        Rechazar
+                      </button>
+                    }
                     <button 
                       class="btn-edit"
                       (click)="openEditModal(user)"
@@ -165,16 +227,38 @@ import { UserService, User, UpdateUserRequest, CreateUserRequest } from '../../.
                 </select>
               </div>
               <div class="user-card-field">
+                <span class="user-card-label">Aprobación</span>
+                <span class="approval-badge" [attr.data-status]="user.estado_aprobacion">
+                  {{ approvalLabel(user.estado_aprobacion) }}
+                </span>
+              </div>
+              <div class="user-card-field">
                 <span class="user-card-label">Estado</span>
                 <button 
                   class="btn-toggle"
                   [class.active]="user.activo"
                   [class.inactive]="!user.activo"
                   (click)="toggleActive(user)"
+                  [disabled]="user.estado_aprobacion === 'PENDIENTE'"
                 >
                   {{ user.activo ? 'Activo' : 'Inactivo' }}
                 </button>
               </div>
+              @if (user.estado_aprobacion === 'PENDIENTE') {
+                <div class="user-card-field full-width pending-actions">
+                  <select
+                    class="approve-role-select"
+                    [value]="approveRoleFor(user.id)"
+                    (change)="setApproveRole(user.id, $event)"
+                  >
+                    <option value="VISITANTE">VISITANTE</option>
+                    <option value="ANCIANO">ANCIANO</option>
+                    <option value="SUPERINTENDENTE">SUPERINTENDENTE</option>
+                  </select>
+                  <button class="btn-approve" type="button" (click)="approveUser(user)">Aprobar</button>
+                  <button class="btn-reject" type="button" (click)="rejectUser(user)">Rechazar</button>
+                </div>
+              }
               <div class="user-card-field full-width">
                 <span class="user-card-label">Notificaciones</span>
                 <div class="user-card-notifications">
@@ -390,6 +474,103 @@ import { UserService, User, UpdateUserRequest, CreateUserRequest } from '../../.
   styles: [`
     .page-container {
       padding: 1rem;
+    }
+
+    .approval-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .approval-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.45rem 0.9rem;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-color);
+      background: var(--surface-color);
+      color: var(--text-secondary);
+      font-size: 0.8125rem;
+      font-weight: 600;
+      cursor: pointer;
+
+      &.active {
+        border-color: var(--primary-color);
+        background: var(--primary-light);
+        color: var(--primary-dark);
+      }
+    }
+
+    .tab-badge {
+      min-width: 1.25rem;
+      padding: 0.1rem 0.4rem;
+      border-radius: var(--radius-pill);
+      background: var(--warning-color);
+      color: #1f2937;
+      font-size: 0.6875rem;
+      font-weight: 700;
+    }
+
+    .approval-badge {
+      display: inline-block;
+      padding: 0.25rem 0.55rem;
+      border-radius: var(--radius-pill);
+      font-size: 0.6875rem;
+      font-weight: 700;
+      text-transform: uppercase;
+
+      &[data-status='PENDIENTE'] {
+        background: rgba(245, 158, 11, 0.15);
+        color: #b45309;
+      }
+
+      &[data-status='APROBADO'] {
+        background: rgba(16, 185, 129, 0.15);
+        color: #047857;
+      }
+
+      &[data-status='RECHAZADO'] {
+        background: rgba(239, 68, 68, 0.12);
+        color: #b91c1c;
+      }
+    }
+
+    .approve-role-select {
+      max-width: 9rem;
+      padding: 0.35rem 0.5rem;
+      font-size: 0.7rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-color);
+      background: var(--surface-color);
+    }
+
+    .btn-approve,
+    .btn-reject {
+      border: none;
+      border-radius: var(--radius-sm);
+      padding: 0.35rem 0.65rem;
+      font-size: 0.7rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-approve {
+      background: #d1fae5;
+      color: #065f46;
+    }
+
+    .btn-reject {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+
+    .pending-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: center;
     }
 
     .page-header {
@@ -917,6 +1098,9 @@ export class UsuariosListComponent implements OnInit {
   private userService = inject(UserService);
 
   users = signal<User[]>([]);
+  approvalFilter = signal<'ALL' | 'PENDIENTE' | 'APROBADO' | 'RECHAZADO'>('ALL');
+  pendingCount = signal(0);
+  private approveRoles = new Map<string, string>();
   loading = signal(true);
   error = signal<string | null>(null);
   editingUser = signal<User | null>(null);
@@ -948,13 +1132,41 @@ export class UsuariosListComponent implements OnInit {
 
   ngOnInit() {
     this.loadUsers();
+    this.refreshPendingCount();
+  }
+
+  setApprovalFilter(filter: 'ALL' | 'PENDIENTE' | 'APROBADO' | 'RECHAZADO') {
+    this.approvalFilter.set(filter);
+    this.loadUsers();
+  }
+
+  approvalLabel(status: User['estado_aprobacion'] | undefined): string {
+    switch (status ?? 'APROBADO') {
+      case 'PENDIENTE':
+        return 'Pendiente';
+      case 'RECHAZADO':
+        return 'Rechazado';
+      default:
+        return 'Aprobado';
+    }
+  }
+
+  approveRoleFor(userId: string): string {
+    return this.approveRoles.get(userId) ?? 'VISITANTE';
+  }
+
+  setApproveRole(userId: string, event: Event) {
+    const value = (event.target as HTMLSelectElement).value;
+    this.approveRoles.set(userId, value);
   }
 
   loadUsers() {
     this.loading.set(true);
     this.error.set(null);
+    const filter = this.approvalFilter();
+    const estado = filter === 'ALL' ? undefined : filter;
 
-    this.userService.getUsers().subscribe({
+    this.userService.getUsers(estado).subscribe({
       next: (users) => {
         this.users.set(users);
         this.loading.set(false);
@@ -963,6 +1175,47 @@ export class UsuariosListComponent implements OnInit {
         this.error.set('Error al cargar usuarios');
         this.loading.set(false);
       }
+    });
+  }
+
+  private refreshPendingCount() {
+    this.userService.getUsers('PENDIENTE').subscribe({
+      next: (users) => this.pendingCount.set(users.length),
+      error: () => this.pendingCount.set(0),
+    });
+  }
+
+  approveUser(user: User) {
+    const rol = this.approveRoleFor(user.id);
+    this.userService.approveUser(user.id, rol).subscribe({
+      next: (updated) => {
+        this.users.update((list) => list.map((u) => (u.id === updated.id ? updated : u)));
+        this.refreshPendingCount();
+        if (this.approvalFilter() !== 'ALL' && this.approvalFilter() !== 'APROBADO') {
+          this.loadUsers();
+        }
+      },
+      error: (err) => {
+        this.error.set(err?.error?.message || 'No se pudo aprobar el usuario');
+      },
+    });
+  }
+
+  rejectUser(user: User) {
+    if (!confirm(`¿Rechazar el registro de ${user.nombre}?`)) {
+      return;
+    }
+    this.userService.rejectUser(user.id).subscribe({
+      next: (updated) => {
+        this.users.update((list) => list.map((u) => (u.id === updated.id ? updated : u)));
+        this.refreshPendingCount();
+        if (this.approvalFilter() === 'PENDIENTE') {
+          this.loadUsers();
+        }
+      },
+      error: (err) => {
+        this.error.set(err?.error?.message || 'No se pudo rechazar el usuario');
+      },
     });
   }
 

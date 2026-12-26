@@ -129,7 +129,7 @@ func (s *VisitaService) Update(ctx context.Context, id uuid.UUID, updates map[st
 
 			if s.notificacionSvc != nil {
 				casa, _ := s.casaRepo.GetByID(ctx, visita.CasaID)
-				ancianos, _ := s.userRepo.List(ctx, ptrRol(models.RolAnciano), ptrBool(true))
+				ancianos, _ := s.userRepo.List(ctx, ptrRol(models.RolAnciano), ptrBool(true), nil)
 				var ancianoIDs []uuid.UUID
 				for _, a := range ancianos {
 					ancianoIDs = append(ancianoIDs, a.ID)

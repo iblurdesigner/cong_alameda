@@ -76,7 +76,7 @@ func (s *CasaService) Create(ctx context.Context, casa *models.Casa) (*models.Ca
 
 	// Notify ancianos when a new casa is registered
 	if s.notificacionSvc != nil {
-		ancianos, err := s.userRepo.List(ctx, ptrRol(models.RolAnciano), ptrBool(true))
+		ancianos, err := s.userRepo.List(ctx, ptrRol(models.RolAnciano), ptrBool(true), nil)
 		if err == nil {
 			var ancianoIDs []uuid.UUID
 			for _, a := range ancianos {

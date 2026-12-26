@@ -199,6 +199,7 @@ func main() {
 	// Auth routes (public)
 	auth := api.Group("/auth")
 	auth.Post("/login", authHandler.Login)
+	auth.Post("/register", authHandler.Register)
 	auth.Post("/recover-request", authHandler.RequestRecovery)
 	auth.Post("/recover-password", authHandler.ResetPassword)
 
@@ -240,6 +241,8 @@ func main() {
 	users.Get("/:id", authMiddleware.RequireRole(readRoles...), userHandler.GetByID)
 	users.Post("/", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"), userHandler.Create)
 	users.Put("/:id", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"), userHandler.Update)
+	users.Post("/:id/approve", authMiddleware.RequireRole("SUPER_ADMIN"), userHandler.Approve)
+	users.Post("/:id/reject", authMiddleware.RequireRole("SUPER_ADMIN"), userHandler.Reject)
 	users.Delete("/:id", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"), userHandler.Delete)
 
 	// Publicador routes

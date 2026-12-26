@@ -14,6 +14,9 @@ import (
 var (
 	ErrInvalidCredentials = errors.New("credenciales inválidas")
 	ErrUserInactive       = errors.New("usuario inactivo")
+	ErrPendingApproval    = errors.New("pending approval")
+	ErrAccountRejected    = errors.New("account rejected")
+	ErrUserNotPending     = errors.New("usuario no está pendiente de aprobación")
 )
 
 // UserRepository is the persistence contract UserService depends on.
@@ -22,7 +25,7 @@ type UserRepository interface {
 	Create(ctx context.Context, user *models.User) error
 	GetByID(ctx context.Context, id uuid.UUID) (*models.User, error)
 	GetByEmail(ctx context.Context, email string) (*models.User, error)
-	List(ctx context.Context, rol *models.Rol, activo *bool) ([]*models.User, error)
+	List(ctx context.Context, rol *models.Rol, activo *bool, estadoAprobacion *models.EstadoAprobacion) ([]*models.User, error)
 	GetVisitantes(ctx context.Context) ([]*models.User, error)
 	Update(ctx context.Context, id uuid.UUID, updates map[string]interface{}) (*models.User, error)
 	UpdateByEmail(ctx context.Context, email string, updates map[string]interface{}) error
@@ -55,12 +58,19 @@ func (s *UserService) Login(ctx context.Context, email, password string) (*Login
 		return nil, err
 	}
 
-	if !user.Activo {
-		return nil, ErrUserInactive
-	}
-
 	if !repositories.CheckPassword(password, user.Password) {
 		return nil, ErrInvalidCredentials
+	}
+
+	switch user.EstadoAprobacion {
+	case models.EstadoAprobacionPendiente:
+		return nil, ErrPendingApproval
+	case models.EstadoAprobacionRechazado:
+		return nil, ErrAccountRejected
+	}
+
+	if !user.Activo {
+		return nil, ErrUserInactive
 	}
 
 	token, err := s.jwtMgr.GenerateToken(user.ID, user.Email, string(user.Rol))
@@ -82,8 +92,8 @@ func (s *UserService) GetByEmail(ctx context.Context, email string) (*models.Use
 	return s.userRepo.GetByEmail(ctx, email)
 }
 
-func (s *UserService) List(ctx context.Context, rol *models.Rol, activo *bool) ([]*models.User, error) {
-	return s.userRepo.List(ctx, rol, activo)
+func (s *UserService) List(ctx context.Context, rol *models.Rol, activo *bool, estadoAprobacion *models.EstadoAprobacion) ([]*models.User, error) {
+	return s.userRepo.List(ctx, rol, activo, estadoAprobacion)
 }
 
 func (s *UserService) GetVisitantes(ctx context.Context) ([]*models.User, error) {
@@ -100,8 +110,69 @@ func (s *UserService) Create(ctx context.Context, user *models.User) error {
 		user.Rol = models.RolVisitante // Default rol solo si no se especificó uno
 	}
 	user.Activo = true
+	if user.EstadoAprobacion == "" {
+		user.EstadoAprobacion = models.EstadoAprobacionAprobado
+	}
 
 	return s.userRepo.Create(ctx, user)
+}
+
+func (s *UserService) Register(ctx context.Context, nombre, email, password string, telefono *string) (*models.User, error) {
+	hashedPassword, err := repositories.HashPassword(password)
+	if err != nil {
+		return nil, err
+	}
+
+	user := &models.User{
+		Nombre:           nombre,
+		Telefono:         telefono,
+		Email:            email,
+		Password:         hashedPassword,
+		Rol:              models.RolVisitante,
+		Activo:           false,
+		EstadoAprobacion: models.EstadoAprobacionPendiente,
+	}
+
+	if err := s.userRepo.Create(ctx, user); err != nil {
+		return nil, err
+	}
+	user.Password = ""
+	return user, nil
+}
+
+func (s *UserService) Approve(ctx context.Context, id uuid.UUID, rol *models.Rol) (*models.User, error) {
+	user, err := s.userRepo.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if user.EstadoAprobacion != models.EstadoAprobacionPendiente {
+		return nil, ErrUserNotPending
+	}
+
+	updates := map[string]interface{}{
+		"estado_aprobacion": models.EstadoAprobacionAprobado,
+		"activo":            true,
+	}
+	if rol != nil && rol.IsValid() {
+		updates["rol"] = *rol
+	}
+
+	return s.userRepo.Update(ctx, id, updates)
+}
+
+func (s *UserService) Reject(ctx context.Context, id uuid.UUID) (*models.User, error) {
+	user, err := s.userRepo.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if user.EstadoAprobacion != models.EstadoAprobacionPendiente {
+		return nil, ErrUserNotPending
+	}
+
+	return s.userRepo.Update(ctx, id, map[string]interface{}{
+		"estado_aprobacion": models.EstadoAprobacionRechazado,
+		"activo":            false,
+	})
 }
 
 func (s *UserService) Update(ctx context.Context, id uuid.UUID, updates map[string]interface{}) (*models.User, error) {

@@ -11,6 +11,7 @@ export interface User {
   telefono?: string;
   telefono_validado: boolean;
   activo: boolean;
+  estado_aprobacion?: 'PENDIENTE' | 'APROBADO' | 'RECHAZADO';
   notificaciones_email: boolean;
   notificaciones_whatsapp: boolean;
 }
@@ -38,10 +39,21 @@ export interface UpdateUserRequest {
 export class UserService {
   constructor(private http: HttpClient) {}
 
-  getUsers() {
-    return this.http.get<{data: User[]}>(`${environment.apiUrl}/users`).pipe(
-      map(res => res.data)
-    );
+  getUsers(estadoAprobacion?: string) {
+    let url = `${environment.apiUrl}/users`;
+    if (estadoAprobacion) {
+      url += `?estado_aprobacion=${encodeURIComponent(estadoAprobacion)}`;
+    }
+    return this.http.get<{ data: User[] }>(url).pipe(map((res) => res.data));
+  }
+
+  approveUser(id: string, rol?: string) {
+    const body = rol ? { rol } : {};
+    return this.http.post<User>(`${environment.apiUrl}/users/${id}/approve`, body);
+  }
+
+  rejectUser(id: string) {
+    return this.http.post<User>(`${environment.apiUrl}/users/${id}/reject`, {});
   }
 
   createUser(data: CreateUserRequest) {

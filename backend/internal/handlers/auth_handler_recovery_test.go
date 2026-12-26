@@ -24,6 +24,7 @@ type mockRecoveryUserService struct {
 	getByIDFunc    func(ctx context.Context, id uuid.UUID) (*models.User, error)
 	updateFunc     func(ctx context.Context, id uuid.UUID, updates map[string]interface{}) (*models.User, error)
 	loginFunc      func(ctx context.Context, email, password string) (*services.LoginResult, error)
+	registerFunc   func(ctx context.Context, nombre, email, password string, telefono *string) (*models.User, error)
 }
 
 func (m *mockRecoveryUserService) GetByEmail(ctx context.Context, email string) (*models.User, error) {
@@ -52,6 +53,13 @@ func (m *mockRecoveryUserService) Login(ctx context.Context, email, password str
 		return m.loginFunc(ctx, email, password)
 	}
 	return nil, errors.New("not found")
+}
+
+func (m *mockRecoveryUserService) Register(ctx context.Context, nombre, email, password string, telefono *string) (*models.User, error) {
+	if m.registerFunc != nil {
+		return m.registerFunc(ctx, nombre, email, password, telefono)
+	}
+	return nil, errors.New("not implemented")
 }
 
 // mockRecoveryEmailService implements services.EmailService.
