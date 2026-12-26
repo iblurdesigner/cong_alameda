@@ -1,9 +1,37 @@
 package config
 
 import (
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
 	"os"
 	"strconv"
+	"strings"
 )
+
+// DefaultJWTSecret is the legacy insecure fallback and must never be used.
+const DefaultJWTSecret = "your-super-secret-key-change-in-production"
+
+// ResolveJWTSecret validates the configured JWT secret. In production an empty
+// or default secret is rejected; in development a random secret is generated.
+func ResolveJWTSecret(cfg *Config) (secret string, warning string, err error) {
+	configured := strings.TrimSpace(cfg.JWTSecret)
+	if configured != "" && configured != DefaultJWTSecret {
+		return configured, "", nil
+	}
+
+	isDev := strings.EqualFold(cfg.Env, "development") || strings.EqualFold(cfg.Env, "test")
+	if !isDev {
+		return "", "", errors.New("JWT_SECRET must be set to a strong unique value in production (do not use the default value)")
+	}
+
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return "", "", err
+	}
+	generated := hex.EncodeToString(buf)
+	return generated, "JWT_SECRET is missing or insecure; generated a random ephemeral secret for this development server (tokens will be invalidated on restart)", nil
+}
 
 type Config struct {
 	DatabaseURL string
@@ -26,7 +54,7 @@ type Config struct {
 func Load() *Config {
 	return &Config{
 		DatabaseURL: getEnv("DATABASE_URL", "postgres://app:password@localhost:5432/cong_alameda?sslmode=disable"),
-		JWTSecret:   getEnv("JWT_SECRET", "your-super-secret-key-change-in-production"),
+		JWTSecret:   getEnv("JWT_SECRET", ""),
 		JWTExpiry:   getEnvInt("JWT_EXPIRY_HOURS", 24),
 		Port:        getEnv("PORT", "8080"),
 		Env:         getEnv("ENV", "development"),

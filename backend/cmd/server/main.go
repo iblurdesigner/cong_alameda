@@ -30,6 +30,14 @@ func main() {
 	// Load configuration
 	cfg := config.Load()
 
+	jwtSecret, jwtSecretWarning, err := config.ResolveJWTSecret(cfg)
+	if err != nil {
+		log.Fatalf("Invalid JWT configuration: %v", err)
+	}
+	if jwtSecretWarning != "" {
+		log.Printf("Warning: %s", jwtSecretWarning)
+	}
+
 	// Connect to database
 	db, err := database.Connect(cfg.DatabaseURL)
 	if err != nil {
@@ -45,7 +53,7 @@ func main() {
 	}
 
 	// Initialize JWT manager
-	jwtManager := jwt.NewJWTManager(cfg.JWTSecret, cfg.JWTExpiry)
+	jwtManager := jwt.NewJWTManager(jwtSecret, cfg.JWTExpiry)
 
 	// Initialize repositories
 	userRepo := repositories.NewUserRepository(db.Pool)
