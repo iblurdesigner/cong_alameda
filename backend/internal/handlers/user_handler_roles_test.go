@@ -138,6 +138,28 @@ func TestUserHandler_SuperAdminCanChangeRole(t *testing.T) {
 	}
 }
 
+func TestUserHandler_CreateRejectsWeakPassword(t *testing.T) {
+	svc := &fakeUserServiceForRoles{}
+	app := newRolesApp(svc)
+
+	req := rolesRequest(http.MethodPost, "/users", uuid.NewString(), "SUPER_ADMIN", map[string]interface{}{
+		"nombre":   "Short Pass",
+		"email":    "short@example.com",
+		"password": "1234567",
+		"rol":      "ANCIANO",
+	})
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatalf("app.Test: %v", err)
+	}
+	if resp.StatusCode != fiber.StatusBadRequest {
+		t.Fatalf("expected 400 for 7-char password, got %d", resp.StatusCode)
+	}
+	if svc.createCalled {
+		t.Fatal("Create should not be called for weak password")
+	}
+}
+
 func TestUserHandler_SuperintendenteCannotCreateSuperAdmin(t *testing.T) {
 	svc := &fakeUserServiceForRoles{}
 	app := newRolesApp(svc)

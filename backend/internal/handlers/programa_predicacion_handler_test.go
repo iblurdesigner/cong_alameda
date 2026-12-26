@@ -243,7 +243,7 @@ func TestProgramaHandler_Unauthenticated_Returns401(t *testing.T) {
 	handler := NewProgramaPredicacionHandler(svc)
 
 	jwtMgr := jwt.NewJWTManager("test-secret", 1)
-	authMw := middleware.NewAuthMiddleware(jwtMgr)
+	authMw := middleware.NewAuthMiddleware(jwtMgr, nil)
 
 	programas := app.Group("/api/programas-predicacion", authMw.Authenticate())
 	programas.Get("/", handler.List)

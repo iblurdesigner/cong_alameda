@@ -133,6 +133,12 @@ func (h *UserHandler) Create(c *fiber.Ctx) error {
 			Message: "Campos requeridos: nombre, email, password",
 		})
 	}
+	if len(req.Password) < MinPasswordLength {
+		return c.Status(fiber.StatusBadRequest).JSON(dto.ErrorResponse{
+			Error:   "weak_password",
+			Message: "La contraseña debe tener al menos 8 caracteres",
+		})
+	}
 
 	rol := models.RolVisitante
 	if req.Rol != "" {

@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -54,6 +55,13 @@ func (h *AuthHandler) Login(c *fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(dto.ErrorResponse{
 			Error:   "validation_error",
 			Message: "Email y contraseña son requeridos",
+		})
+	}
+
+	if h.rateLimiter != nil && !h.rateLimiter.Allow("login:"+strings.ToLower(strings.TrimSpace(req.Email))) {
+		return c.Status(fiber.StatusTooManyRequests).JSON(dto.ErrorResponse{
+			Error:   "rate_limit",
+			Message: "Demasiados intentos. Intente nuevamente en unos minutos.",
 		})
 	}
 
