@@ -153,16 +153,7 @@ func main() {
 
 	// Create Fiber app
 	app := fiber.New(fiber.Config{
-		ErrorHandler: func(c *fiber.Ctx, err error) error {
-			code := fiber.StatusInternalServerError
-			if e, ok := err.(*fiber.Error); ok {
-				code = e.Code
-			}
-			return c.Status(code).JSON(fiber.Map{
-				"error":   "internal_error",
-				"message": err.Error(),
-			})
-		},
+		ErrorHandler: customErrorHandler(),
 	})
 
 	// Global middleware
@@ -335,5 +326,26 @@ func main() {
 	log.Printf("Starting server on %s", addr)
 	if err := app.Listen(addr); err != nil {
 		log.Fatalf("Failed to start server: %v", err)
+	}
+}
+
+// customErrorHandler returns a Fiber error handler that never exposes internal
+// error details to clients; unexpected errors are logged server-side.
+func customErrorHandler() fiber.ErrorHandler {
+	return func(c *fiber.Ctx, err error) error {
+		code := fiber.StatusInternalServerError
+		message := "Error interno del servidor"
+		if e, ok := err.(*fiber.Error); ok {
+			code = e.Code
+			message = e.Message
+		}
+		if code >= fiber.StatusInternalServerError {
+			log.Printf("Request error: %v", err)
+			message = "Error interno del servidor"
+		}
+		return c.Status(code).JSON(fiber.Map{
+			"error":   "internal_error",
+			"message": message,
+		})
 	}
 }

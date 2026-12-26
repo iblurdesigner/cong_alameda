@@ -1,7 +1,10 @@
 package handlers
 
 import (
+	"context"
 	"fmt"
+	"io"
+	"log"
 	"os"
 	"path/filepath"
 
@@ -9,15 +12,23 @@ import (
 	"github.com/google/uuid"
 
 	"cong-alameda-backend/internal/dto"
+	"cong-alameda-backend/internal/models"
 	"cong-alameda-backend/internal/repositories"
-	"cong-alameda-backend/internal/services"
 )
 
-type TerritorioHandler struct {
-	territorioService *services.TerritorioService
+// territorioServiceAPI is the subset of *services.TerritorioService used by TerritorioHandler.
+type territorioServiceAPI interface {
+	ListByGrupo(ctx context.Context, grupoID *uuid.UUID) ([]*models.Territorio, error)
+	Upload(ctx context.Context, grupoID uuid.UUID, filename string, fileReader io.Reader, size int64, subidoPor string) (*models.Territorio, error)
+	GetByID(ctx context.Context, id uuid.UUID) (*models.Territorio, error)
+	Delete(ctx context.Context, id uuid.UUID) error
 }
 
-func NewTerritorioHandler(territorioService *services.TerritorioService) *TerritorioHandler {
+type TerritorioHandler struct {
+	territorioService territorioServiceAPI
+}
+
+func NewTerritorioHandler(territorioService territorioServiceAPI) *TerritorioHandler {
 	return &TerritorioHandler{territorioService: territorioService}
 }
 
@@ -66,7 +77,11 @@ func (h *TerritorioHandler) Upload(c *fiber.Ctx) error {
 
 	territorio, err := h.territorioService.Upload(c.Context(), grupoID, nombre, f, file.Size, subidoPor)
 	if err != nil {
-		return c.Status(500).JSON(dto.ErrorResponse{Error: err.Error()})
+		log.Printf("Error uploading territorio: %v", err)
+		return c.Status(fiber.StatusInternalServerError).JSON(dto.ErrorResponse{
+			Error:   "internal_error",
+			Message: "Error al subir el territorio",
+		})
 	}
 
 	return c.Status(201).JSON(territorio)
