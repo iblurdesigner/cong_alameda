@@ -80,3 +80,38 @@ func TestRateLimiter_DifferentKeysIndependent(t *testing.T) {
 		t.Error("expected first key to still be in cooldown")
 	}
 }
+
+func TestRateLimiter_AttemptWindowAndReset(t *testing.T) {
+	rl := NewRateLimiter(5 * time.Minute)
+	window := 100 * time.Millisecond
+	key := "login:127.0.0.1:user@example.com"
+
+	if rl.IsBlocked(key, 3, window) {
+		t.Fatal("expected key to not be blocked initially")
+	}
+
+	rl.RecordFailure(key, window)
+	rl.RecordFailure(key, window)
+	if rl.IsBlocked(key, 3, window) {
+		t.Fatal("expected key to remain unblocked below threshold")
+	}
+
+	rl.RecordFailure(key, window)
+	if !rl.IsBlocked(key, 3, window) {
+		t.Fatal("expected key to be blocked at threshold")
+	}
+
+	rl.Reset(key)
+	if rl.IsBlocked(key, 3, window) {
+		t.Fatal("expected Reset to clear failed attempts")
+	}
+
+	// Expiry clears old failures
+	rl.RecordFailure(key, window)
+	rl.RecordFailure(key, window)
+	rl.RecordFailure(key, window)
+	time.Sleep(120 * time.Millisecond)
+	if rl.IsBlocked(key, 3, window) {
+		t.Fatal("expected failures outside window to expire")
+	}
+}

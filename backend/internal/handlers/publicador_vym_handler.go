@@ -36,13 +36,13 @@ func (h *PublicadorVyMHandler) List(c *fiber.Ctx) error {
 func (h *PublicadorVyMHandler) Add(c *fiber.Ctx) error {
 	var req dto.AddPublicadorVyMRequest
 	if err := c.BodyParser(&req); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(dto.ErrorResponse{Error: "cuerpo_invalido", Message: err.Error()})
+		return c.Status(fiber.StatusBadRequest).JSON(dto.ErrorResponse{Error: "cuerpo_invalido"})
 	}
 
 	item, err := h.service.Add(c.Context(), &req)
 	if err != nil {
 		log.Printf("ERROR: Add PublicadorVyM: %v", err)
-		return c.Status(fiber.StatusInternalServerError).JSON(dto.ErrorResponse{Error: "error_interno", Message: err.Error()})
+		return c.Status(fiber.StatusInternalServerError).JSON(dto.ErrorResponse{Error: "error_interno"})
 	}
 	return c.Status(fiber.StatusCreated).JSON(fiber.Map{"data": item})
 }
@@ -56,7 +56,7 @@ func (h *PublicadorVyMHandler) Update(c *fiber.Ctx) error {
 
 	var req dto.UpdatePublicadorVyMRequest
 	if err := c.BodyParser(&req); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(dto.ErrorResponse{Error: "cuerpo_invalido", Message: err.Error()})
+		return c.Status(fiber.StatusBadRequest).JSON(dto.ErrorResponse{Error: "cuerpo_invalido"})
 	}
 
 	item, err := h.service.Update(c.Context(), id, &req)
@@ -120,12 +120,12 @@ func (h *PublicadorVyMHandler) GetDisponibilidad(c *fiber.Ctx) error {
 func (h *PublicadorVyMHandler) SyncHistorial(c *fiber.Ctx) error {
 	var req dto.SyncHistorialRequest
 	if err := c.BodyParser(&req); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(dto.ErrorResponse{Error: "cuerpo_invalido", Message: err.Error()})
+		return c.Status(fiber.StatusBadRequest).JSON(dto.ErrorResponse{Error: "cuerpo_invalido"})
 	}
 
 	if err := h.service.SyncHistorial(c.Context(), &req); err != nil {
 		log.Printf("ERROR: SyncHistorial PublicadorVyM: %v", err)
-		return c.Status(fiber.StatusInternalServerError).JSON(dto.ErrorResponse{Error: "error_interno", Message: err.Error()})
+		return c.Status(fiber.StatusInternalServerError).JSON(dto.ErrorResponse{Error: "error_interno"})
 	}
 	return c.JSON(fiber.Map{"message": "historial_sincronizado"})
 }

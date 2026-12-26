@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { map } from 'rxjs/operators';
+import { AuthMediaService } from './auth-media.service';
 
 export interface User {
   id: string;
@@ -30,7 +31,11 @@ export class AuthService {
 
   currentUser = computed(() => this.userSignal());
   
-  constructor(private http: HttpClient, private router: Router) {}
+  constructor(
+    private http: HttpClient,
+    private router: Router,
+    private authMedia: AuthMediaService
+  ) {}
 
   isAuthenticated(): boolean {
     return !!this.getToken();
@@ -70,7 +75,7 @@ export class AuthService {
   }
 
   logout() {
-    console.log('[AuthService] 🚨 logout() called! Token being cleared!');
+    this.authMedia.clear();
     localStorage.removeItem(this.TOKEN_KEY);
     localStorage.removeItem(this.USER_KEY);
     this.userSignal.set(null);

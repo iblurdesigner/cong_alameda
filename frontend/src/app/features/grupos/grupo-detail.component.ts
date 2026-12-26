@@ -5,7 +5,6 @@ import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { GrupoService, GrupoDetail, Territorio } from '../../core/services/grupo.service';
 import { TerritorioService } from '../../core/services/territorio.service';
 import { AuthService } from '../../core/services/auth.service';
-import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-grupo-detail',
@@ -405,27 +404,44 @@ export class GrupoDetailComponent implements OnInit {
     this.territorioService.downloadTerritorio(territorio.id, territorio.nombre_original).subscribe();
   }
   
+  private previewObjectUrl: string | null = null;
+
   openPreview(territorio: Territorio) {
-    // Guardar el territorio y preparar URL sanitizada para el modal
+    this.revokePreviewObjectUrl();
     this.previewTerritorio.set(territorio);
-    const url = this.getPreviewUrl(territorio.id);
-    this.previewUrl.set(this.sanitizer.bypassSecurityTrustResourceUrl(url));
+    this.territorioService.fetchPreviewBlob(territorio.id).subscribe({
+      next: (blob) => {
+        this.previewObjectUrl = URL.createObjectURL(blob);
+        this.previewUrl.set(this.sanitizer.bypassSecurityTrustResourceUrl(this.previewObjectUrl));
+      },
+      error: () => {
+        this.previewTerritorio.set(null);
+        this.previewUrl.set('');
+      }
+    });
   }
 
-  getPreviewUrl(id: string): string {
-    // Devolver URL absoluta para el backend
-    const baseUrl = environment.apiUrl.replace('/api', '');
-    return `${baseUrl}/public/territorios/${id}/previsualizar`;
-  }
-  
   openInNewTab(territorio: Territorio) {
-    const url = this.getPreviewUrl(territorio.id);
-    window.open(url, '_blank');
+    this.territorioService.fetchPreviewBlob(territorio.id).subscribe({
+      next: (blob) => {
+        const objectUrl = URL.createObjectURL(blob);
+        window.open(objectUrl, '_blank', 'noopener,noreferrer');
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+      }
+    });
   }
-  
+
   closePreview() {
+    this.revokePreviewObjectUrl();
     this.previewTerritorio.set(null);
     this.previewUrl.set('');
+  }
+
+  private revokePreviewObjectUrl() {
+    if (this.previewObjectUrl) {
+      URL.revokeObjectURL(this.previewObjectUrl);
+      this.previewObjectUrl = null;
+    }
   }
   
   deleteTerritorio(territorio: Territorio) {

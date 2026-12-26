@@ -71,12 +71,47 @@ func TestSMTPEmailService_SendPasswordResetSendsLink(t *testing.T) {
 }
 
 func TestSMTPEmailService_ReturnsErrorWhenSendFails(t *testing.T) {
-	svc := NewSMTPEmailService(EmailConfig{}, "https://app.example.com")
+	svc := NewSMTPEmailService(EmailConfig{FromEmail: "noreply@example.com"}, "https://app.example.com")
 	svc.sendMail = func(string, smtp.Auth, string, []string, []byte) error {
 		return errors.New("smtp down")
 	}
 
 	if err := svc.SendPasswordReset("user@example.com", "tok"); err == nil {
 		t.Fatal("expected error when SMTP send fails")
+	}
+}
+
+func TestSMTPEmailService_RejectsHeaderInjection(t *testing.T) {
+	cases := []struct {
+		name     string
+		fromName string
+		fromMail string
+		to       string
+	}{
+		{name: "crlf in recipient", fromName: "App", fromMail: "noreply@example.com", to: "user@example.com\r\nBcc: evil@example.com"},
+		{name: "lf in recipient", fromName: "App", fromMail: "noreply@example.com", to: "user@example.com\nBcc: evil@example.com"},
+		{name: "invalid recipient email", fromName: "App", fromMail: "noreply@example.com", to: "not-an-email"},
+		{name: "crlf in from name", fromName: "App\r\nBcc: evil@example.com", fromMail: "noreply@example.com", to: "user@example.com"},
+		{name: "crlf in from email", fromName: "App", fromMail: "noreply@example.com\r\nX-Evil: 1", to: "user@example.com"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			called := false
+			svc := NewSMTPEmailService(EmailConfig{
+				FromEmail: tc.fromMail,
+				FromName:  tc.fromName,
+			}, "https://app.example.com")
+			svc.sendMail = func(string, smtp.Auth, string, []string, []byte) error {
+				called = true
+				return nil
+			}
+			if err := svc.SendPasswordReset(tc.to, "tok"); err == nil {
+				t.Fatalf("expected error for %s", tc.name)
+			}
+			if called {
+				t.Fatalf("sendMail must not be called for %s", tc.name)
+			}
+		})
 	}
 }

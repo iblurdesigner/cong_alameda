@@ -93,7 +93,7 @@ func (r *UserRepository) GetByEmail(ctx context.Context, email string) (*models.
 		SELECT id, nombre, telefono, telefono_validado, email, password, rol, activo,
 		       notificaciones_email, notificaciones_whatsapp, created_at, updated_at
 		FROM users
-		WHERE email = $1
+		WHERE LOWER(email) = LOWER($1)
 	`
 
 	user := &models.User{}

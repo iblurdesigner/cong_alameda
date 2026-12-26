@@ -290,10 +290,17 @@ func (h *VisitaHandler) Create(c *fiber.Ctx) error {
 		}
 	}
 
-	// Send notification emails (async)
+	// Send notification emails (async) with a detached context (Fiber recycles *fiber.Ctx)
+	casaID := result.CasaID
+	visitorIDs := []uuid.UUID{result.Visitante1ID, result.Visitante2ID}
+	fechaProgramada := result.FechaProgramada
+	observaciones := result.Observaciones
 	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+
 		// Get casa info
-		casa, err := h.casaService.GetByID(c.Context(), result.CasaID)
+		casa, err := h.casaService.GetByID(ctx, casaID)
 		if err != nil {
 			log.Printf("[NOTIFICATION] Could not get casa for visit notification: %v", err)
 			return
@@ -307,17 +314,17 @@ func (h *VisitaHandler) Create(c *fiber.Ctx) error {
 		direccion += ", " + casa.Sector
 
 		// Send to both visitors
-		visitorIDs := []uuid.UUID{result.Visitante1ID, result.Visitante2ID}
-		fecha := result.FechaProgramada.Format("02/01/2006")
+		fecha := fechaProgramada.Format("02/01/2006")
 
 		for _, vid := range visitorIDs {
-			user, err := h.userService.GetByID(c.Context(), vid)
+			user, err := h.userService.GetByID(ctx, vid)
 			if err != nil || user == nil {
 				log.Printf("[NOTIFICATION] Could not get visitor %s: %v", vid, err)
 				continue
 			}
 
 			obs := ""
+			_ = observaciones
 			if result.Observaciones != nil {
 				obs = *result.Observaciones
 			}

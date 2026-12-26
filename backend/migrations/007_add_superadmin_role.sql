@@ -29,7 +29,6 @@ VALUES (
     true,
     false
 ) ON CONFLICT (email) DO UPDATE SET
-    password = '$2a$10$eg0whtslUwrFJcHluetZCOd/1V7pnetudEDJhmSVRuF2W80ZDGvWS',
     rol = 'SUPER_ADMIN',
     activo = true,
     telefono = '+593983502111',

@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"errors"
+	"log"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
@@ -136,7 +137,8 @@ func (h *AsignacionHandler) Create(c *fiber.Ctx) error {
 		if errors.Is(err, services.ErrHospitalidadRequiresGrupo) {
 			return c.Status(400).JSON(dto.ErrorResponse{Error: "hospitalidad_requires_grupo"})
 		}
-		return c.Status(500).JSON(dto.ErrorResponse{Error: err.Error()})
+		log.Printf("ERROR: asignacion Create failed: %v", err)
+		return c.Status(500).JSON(dto.ErrorResponse{Error: "internal_error"})
 	}
 
 	return c.Status(201).JSON(fiber.Map{"message": "Asignación creada"})
@@ -211,7 +213,8 @@ func (h *AsignacionHandler) BulkCreate(c *fiber.Ctx) error {
 		if errors.Is(err, services.ErrHospitalidadRequiresGrupo) {
 			return c.Status(400).JSON(dto.ErrorResponse{Error: "hospitalidad_requires_grupo"})
 		}
-		return c.Status(500).JSON(dto.ErrorResponse{Error: err.Error()})
+		log.Printf("ERROR: asignacion BulkCreate failed: %v", err)
+		return c.Status(500).JSON(dto.ErrorResponse{Error: "internal_error"})
 	}
 
 	return c.JSON(fiber.Map{"message": "Asignaciones creadas"})

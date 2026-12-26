@@ -234,7 +234,7 @@ export class RecoveryComponent implements OnInit {
   isValid(): boolean {
     return (
       !!this.token &&
-      this.password().length >= 6 &&
+      this.password().length >= 8 &&
       this.password() === this.confirmPassword()
     );
   }

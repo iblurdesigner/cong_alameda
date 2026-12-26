@@ -73,8 +73,14 @@ export class TerritorioService {
     return this.http.delete(`${environment.apiUrl}/territorios/${id}`);
   }
 
+  fetchPreviewBlob(id: string) {
+    return this.http.get(`${environment.apiUrl}/territorios/${id}/previsualizar`, {
+      responseType: 'blob'
+    });
+  }
+
   previewTerritorio(id: string): SafeResourceUrl {
-    const url = `${environment.apiUrl.replace('/api', '')}/public/territorios/${id}/previsualizar`;
+    const url = `${environment.apiUrl}/territorios/${id}/previsualizar`;
     return this.sanitizer.bypassSecurityTrustResourceUrl(url);
   }
 }

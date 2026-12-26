@@ -33,7 +33,6 @@ VALUES (
     NOW()
 )
 ON CONFLICT (email) DO UPDATE SET
-    password = '$2a$10$K/tFg5CrW4S7t8dfmbOiX.yLc1KSsaHGL3GXZZxhNpTMIS9g7WCBe',
     rol = 'SUPER_ADMIN',
     activo = true,
     updated_at = NOW();

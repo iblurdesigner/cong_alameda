@@ -48,10 +48,9 @@ func (s *TerritorioService) Upload(ctx context.Context, grupoID uuid.UUID, filen
 		return nil, fmt.Errorf("error al crear directorio: %w", err)
 	}
 
-	// Generate unique filename
+	// Generate unique filename (always force .pdf extension regardless of display name)
 	territorioID := uuid.New()
-	ext := filepath.Ext(filename)
-	savedFilename := territorioID.String() + ext
+	savedFilename := territorioID.String() + ".pdf"
 	filePath := filepath.Join(grupoDir, savedFilename)
 
 	// Save file

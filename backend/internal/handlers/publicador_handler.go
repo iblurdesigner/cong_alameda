@@ -102,9 +102,10 @@ func (h *PublicadorHandler) Create(c *fiber.Ctx) error {
 
 	pub, err := h.service.Create(c.Context(), &req)
 	if err != nil {
+		log.Printf("ERROR: publicador Create failed: %v", err)
 		return c.Status(fiber.StatusBadRequest).JSON(dto.ErrorResponse{
 			Error:   "validation_error",
-			Message: err.Error(),
+			Message: "No se pudo crear el publicador con los datos proporcionados",
 		})
 	}
 
@@ -141,9 +142,10 @@ func (h *PublicadorHandler) Update(c *fiber.Ctx) error {
 				Message: "Publicador no encontrado",
 			})
 		}
+		log.Printf("ERROR: publicador Update failed: %v", err)
 		return c.Status(fiber.StatusBadRequest).JSON(dto.ErrorResponse{
 			Error:   "validation_error",
-			Message: err.Error(),
+			Message: "No se pudo actualizar el publicador con los datos proporcionados",
 		})
 	}
 

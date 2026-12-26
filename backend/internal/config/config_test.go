@@ -31,13 +31,21 @@ func TestResolveJWTSecret_ProductionRejectsDefaultSecret(t *testing.T) {
 	}
 }
 
+func TestResolveJWTSecret_ProductionRejectsShortSecret(t *testing.T) {
+	cfg := &Config{Env: "production", JWTSecret: "too-short-secret"}
+	if _, _, err := ResolveJWTSecret(cfg); err == nil {
+		t.Fatal("expected error for short JWT secret in production")
+	}
+}
+
 func TestResolveJWTSecret_ProductionAcceptsCustomSecret(t *testing.T) {
-	cfg := &Config{Env: "production", JWTSecret: "a-strong-custom-secret"}
+	strong := "a-strong-custom-secret-at-least-32-chars"
+	cfg := &Config{Env: "production", JWTSecret: strong}
 	secret, warning, err := ResolveJWTSecret(cfg)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if secret != "a-strong-custom-secret" {
+	if secret != strong {
 		t.Fatalf("expected configured secret, got %q", secret)
 	}
 	if warning != "" {

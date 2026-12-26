@@ -41,6 +41,12 @@ func NewAuthHandler(userService userService, jwtMgr *jwt.JWTManager,
 	}
 }
 
+const (
+	loginMaxAttempts   = 5
+	loginIPMaxAttempts = 20
+	loginAttemptWindow = 5 * time.Minute
+)
+
 // Login handles user authentication
 // POST /api/auth/login
 func (h *AuthHandler) Login(c *fiber.Ctx) error {
@@ -59,7 +65,11 @@ func (h *AuthHandler) Login(c *fiber.Ctx) error {
 		})
 	}
 
-	if h.rateLimiter != nil && !h.rateLimiter.Allow("login:"+strings.ToLower(strings.TrimSpace(req.Email))) {
+	normalizedEmail := strings.ToLower(strings.TrimSpace(req.Email))
+	ipKey := "login-ip:" + c.IP()
+	pairKey := "login:" + c.IP() + ":" + normalizedEmail
+	if h.rateLimiter != nil && (h.rateLimiter.IsBlocked(pairKey, loginMaxAttempts, loginAttemptWindow) ||
+		h.rateLimiter.IsBlocked(ipKey, loginIPMaxAttempts, loginAttemptWindow)) {
 		return c.Status(fiber.StatusTooManyRequests).JSON(dto.ErrorResponse{
 			Error:   "rate_limit",
 			Message: "Demasiados intentos. Intente nuevamente en unos minutos.",
@@ -69,15 +79,14 @@ func (h *AuthHandler) Login(c *fiber.Ctx) error {
 	result, err := h.userService.Login(c.Context(), req.Email, req.Password)
 	if err != nil {
 		switch err {
-		case services.ErrInvalidCredentials:
+		case services.ErrInvalidCredentials, services.ErrUserInactive:
+			if h.rateLimiter != nil {
+				h.rateLimiter.RecordFailure(pairKey, loginAttemptWindow)
+				h.rateLimiter.RecordFailure(ipKey, loginAttemptWindow)
+			}
 			return c.Status(fiber.StatusUnauthorized).JSON(dto.ErrorResponse{
 				Error:   "invalid_credentials",
 				Message: "Credenciales inválidas",
-			})
-		case services.ErrUserInactive:
-			return c.Status(fiber.StatusForbidden).JSON(dto.ErrorResponse{
-				Error:   "user_inactive",
-				Message: "Usuario inactivo",
 			})
 		default:
 			return c.Status(fiber.StatusInternalServerError).JSON(dto.ErrorResponse{
@@ -85,6 +94,10 @@ func (h *AuthHandler) Login(c *fiber.Ctx) error {
 				Message: "Error interno del servidor",
 			})
 		}
+	}
+
+	if h.rateLimiter != nil {
+		h.rateLimiter.Reset(pairKey)
 	}
 
 	return c.Status(fiber.StatusOK).JSON(dto.LoginResponse{
@@ -145,8 +158,9 @@ func (h *AuthHandler) RequestRecovery(c *fiber.Ctx) error {
 		})
 	}
 
-	// Rate limiting check
-	if !h.rateLimiter.Allow(req.Email) {
+	// Rate limiting check (normalized & prefixed so case changes cannot bypass)
+	normalizedEmail := strings.ToLower(strings.TrimSpace(req.Email))
+	if h.rateLimiter != nil && !h.rateLimiter.Allow("recover:"+normalizedEmail) {
 		return c.Status(fiber.StatusTooManyRequests).JSON(dto.ErrorResponse{
 			Error:   "rate_limit",
 			Message: "Demasiadas solicitudes. Intente nuevamente en 5 minutos.",

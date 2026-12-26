@@ -3,9 +3,32 @@ package services
 import (
 	"fmt"
 	"log"
+	"net/mail"
 	"net/smtp"
 	"strings"
 )
+
+func hasCRLF(s string) bool {
+	return strings.ContainsAny(s, "\r\n")
+}
+
+func validateEmailHeaderValue(name, value string) error {
+	if hasCRLF(value) {
+		return fmt.Errorf("invalid %s header value: contains newline", name)
+	}
+	return nil
+}
+
+func validateEmailAddress(value string) (string, error) {
+	if hasCRLF(value) {
+		return "", fmt.Errorf("invalid email address: contains newline")
+	}
+	parsed, err := mail.ParseAddress(strings.TrimSpace(value))
+	if err != nil || parsed.Address == "" || hasCRLF(parsed.Address) {
+		return "", fmt.Errorf("invalid email address")
+	}
+	return parsed.Address, nil
+}
 
 // EmailService defines the interface for sending emails
 type EmailService interface {
@@ -61,15 +84,29 @@ func NewSMTPEmailService(config EmailConfig, frontendURL string) *SMTPEmailServi
 
 // SendPasswordReset sends the password recovery link to the user's email.
 func (s *SMTPEmailService) SendPasswordReset(email string, token string) error {
-	resetLink := fmt.Sprintf("%s/recovery?token=%s", s.frontendURL, token)
+	cleanTo, err := validateEmailAddress(email)
+	if err != nil {
+		return err
+	}
+	cleanFrom, err := validateEmailAddress(s.config.FromEmail)
+	if err != nil {
+		return err
+	}
 	fromName := s.config.FromName
 	if fromName == "" {
 		fromName = "Congregación Alameda"
 	}
+	if err := validateEmailHeaderValue("From", fromName); err != nil {
+		return err
+	}
+	if err := validateEmailHeaderValue("reset token", token); err != nil {
+		return err
+	}
+	resetLink := fmt.Sprintf("%s/recovery?token=%s", s.frontendURL, token)
 
 	var msg strings.Builder
-	fmt.Fprintf(&msg, "From: %s <%s>\r\n", fromName, s.config.FromEmail)
-	fmt.Fprintf(&msg, "To: %s\r\n", email)
+	fmt.Fprintf(&msg, "From: %s <%s>\r\n", fromName, cleanFrom)
+	fmt.Fprintf(&msg, "To: %s\r\n", cleanTo)
 	msg.WriteString("Subject: Recuperación de Contraseña - Congregación Alameda\r\n")
 	msg.WriteString("MIME-Version: 1.0\r\n")
 	msg.WriteString("Content-Type: text/plain; charset=UTF-8\r\n")
@@ -82,10 +119,10 @@ func (s *SMTPEmailService) SendPasswordReset(email string, token string) error {
 		auth = smtp.PlainAuth("", s.config.SMTPUsername, s.config.SMTPPassword, s.config.SMTPHost)
 	}
 
-	if err := s.sendMail(addr, auth, s.config.FromEmail, []string{email}, []byte(msg.String())); err != nil {
-		log.Printf("[Password Recovery] Failed to send email to %s: %v", email, err)
+	if err := s.sendMail(addr, auth, cleanFrom, []string{cleanTo}, []byte(msg.String())); err != nil {
+		log.Printf("[Password Recovery] Failed to send email to %s: %v", cleanTo, err)
 		return fmt.Errorf("failed to send password reset email: %w", err)
 	}
-	log.Printf("[Password Recovery] Email sent successfully to %s", email)
+	log.Printf("[Password Recovery] Email sent successfully to %s", cleanTo)
 	return nil
 }

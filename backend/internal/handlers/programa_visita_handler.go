@@ -97,7 +97,7 @@ func (h *ProgramaVisitaHandler) Create(c *fiber.Ctx) error {
 	)
 	if err != nil {
 		log.Printf("ERROR: service.Create failed: %v", err)
-		return c.Status(500).JSON(fiber.Map{"error": "internal_error", "details": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "internal_error"})
 	}
 
 	log.Printf("DEBUG: Create succeeded, returning programa")
@@ -169,7 +169,7 @@ func (h *ProgramaVisitaHandler) Update(c *fiber.Ctx) error {
 	programa, err := h.service.Update(c.Context(), id, updates)
 	if err != nil {
 		log.Printf("ERROR: service.Update failed: %v", err)
-		return c.Status(500).JSON(fiber.Map{"error": "internal_error", "details": err.Error()})
+		return c.Status(500).JSON(fiber.Map{"error": "internal_error"})
 	}
 
 	resp := h.toResponse(programa)

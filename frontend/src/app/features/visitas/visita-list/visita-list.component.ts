@@ -5,11 +5,12 @@ import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { VisitaService, Visita, CasaInfo } from '../../../core/services/visita.service';
 import { UserService, User } from '../../../core/services/user.service';
 import { AuthService } from '../../../core/services/auth.service';
+import { AuthImgPipe } from '../../../shared/pipes/auth-img.pipe';
 
 @Component({
   selector: 'app-visita-list',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, AuthImgPipe],
   template: `
     <div class="page-container">
       <header class="page-header">
@@ -56,7 +57,7 @@ import { AuthService } from '../../../core/services/auth.service';
                 </div>
                 <!-- Foto de la casa si existe -->
                 @if (visita.casa.foto_url) {
-                  <img [src]="visita.casa.foto_url" alt="Foto casa" class="casa-thumbnail" />
+                  <img [src]="(visita.casa.foto_url | authImg | async) || ''" alt="Foto casa" class="casa-thumbnail" />
                 } @else {
                   <div class="casa-no-foto">
                     <span>📷 Sin foto</span>
@@ -123,7 +124,7 @@ import { AuthService } from '../../../core/services/auth.service';
                 <!-- Foto de la casa -->
                 <div class="detail-foto-container">
                   @if (selectedVisit()!.casa!.foto_url) {
-                    <img [src]="selectedVisit()!.casa!.foto_url" alt="Foto casa" class="detail-foto" />
+                    <img [src]="(selectedVisit()!.casa!.foto_url | authImg | async) || ''" alt="Foto casa" class="detail-foto" />
                   } @else {
                     <div class="detail-foto-placeholder">
                       <span class="placeholder-icon">🏠</span>

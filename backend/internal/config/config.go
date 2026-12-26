@@ -12,15 +12,18 @@ import (
 // DefaultJWTSecret is the legacy insecure fallback and must never be used.
 const DefaultJWTSecret = "your-super-secret-key-change-in-production"
 
-// ResolveJWTSecret validates the configured JWT secret. In production an empty
-// or default secret is rejected; in development a random secret is generated.
+// ResolveJWTSecret validates the configured JWT secret. In production an empty,
+// default, or short (<32 bytes) secret is rejected; in development a random secret is generated.
 func ResolveJWTSecret(cfg *Config) (secret string, warning string, err error) {
+	isDev := strings.EqualFold(cfg.Env, "development") || strings.EqualFold(cfg.Env, "test")
 	configured := strings.TrimSpace(cfg.JWTSecret)
 	if configured != "" && configured != DefaultJWTSecret {
+		if !isDev && len(configured) < 32 {
+			return "", "", errors.New("JWT_SECRET must be at least 32 characters in production")
+		}
 		return configured, "", nil
 	}
 
-	isDev := strings.EqualFold(cfg.Env, "development") || strings.EqualFold(cfg.Env, "test")
 	if !isDev {
 		return "", "", errors.New("JWT_SECRET must be set to a strong unique value in production (do not use the default value)")
 	}

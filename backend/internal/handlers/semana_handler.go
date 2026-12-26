@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"log"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -61,7 +62,8 @@ func (h *SemanaHandler) Create(c *fiber.Ctx) error {
 
 	semana, err := h.semanaService.Create(c.Context(), fecha, req.Nombre)
 	if err != nil {
-		return c.Status(500).JSON(dto.ErrorResponse{Error: err.Error()})
+		log.Printf("ERROR: semana Create failed: %v", err)
+		return c.Status(500).JSON(dto.ErrorResponse{Error: "internal_error"})
 	}
 
 	return c.Status(201).JSON(semana)

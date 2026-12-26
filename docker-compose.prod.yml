@@ -2,14 +2,12 @@ services:
   db:
     image: postgres:15-alpine
     environment:
-      POSTGRES_DB: cong_alameda
-      POSTGRES_USER: app
-      POSTGRES_PASSWORD: password123
+      POSTGRES_DB: ${POSTGRES_DB:-cong_alameda}
+      POSTGRES_USER: ${POSTGRES_USER:-app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./pg_hba.conf:/etc/postgresql/15/main/pg_hba.conf
-    ports:
-      - "5499:5432"
     command: postgres -c hba_file=/etc/postgresql/15/main/pg_hba.conf
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U app -d cong_alameda"]
@@ -19,12 +17,10 @@ services:
 
   backend:
     image: ghcr.io/${IMAGE_REPO:?IMAGE_REPO is required (owner/repo)}/backend:${IMAGE_TAG:?IMAGE_TAG is required}
-    ports:
-      - "8081:8080"
     env_file:
       - ./backend/.env
     environment:
-      DATABASE_URL: postgres://app:password123@db:5432/cong_alameda?sslmode=disable
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
     volumes:
       - ./uploads:/app/uploads
     depends_on:

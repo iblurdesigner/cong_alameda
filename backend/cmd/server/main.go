@@ -4,6 +4,8 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -151,9 +153,16 @@ func main() {
 	// Initialize middleware
 	authMiddleware := middleware.NewAuthMiddleware(jwtManager, userService)
 
-	// Create Fiber app
+	// Create Fiber app with explicit timeouts, upload body limit, and trusted proxy headers
 	app := fiber.New(fiber.Config{
-		ErrorHandler: customErrorHandler(),
+		ErrorHandler:            customErrorHandler(),
+		ReadTimeout:             15 * time.Second,
+		WriteTimeout:            15 * time.Second,
+		IdleTimeout:             60 * time.Second,
+		BodyLimit:               12 * 1024 * 1024,
+		ProxyHeader:             fiber.HeaderXForwardedFor,
+		EnableTrustedProxyCheck: true,
+		TrustedProxies:          []string{"127.0.0.1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"},
 	})
 
 	// Global middleware
@@ -171,11 +180,13 @@ func main() {
 		})
 	})
 
-	// Serve uploaded files (photos and territory PDFs referenced by the frontend)
-	app.Static("/uploads", cfg.UploadDir)
+	// Read access roles for operational modules and protected uploads.
+	readRoles := []string{"SUPER_ADMIN", "SUPERINTENDENTE", "ANCIANO"}
+	allReadRoles := []string{"SUPER_ADMIN", "SUPERINTENDENTE", "ANCIANO", "VISITANTE"}
 
-	// Public PDF preview route (no auth required, referenced by the frontend)
-	app.Get("/public/territorios/:id/previsualizar", territorioHandler.Preview)
+	// Protected uploaded files: territory PDFs exclude VISITANTE; house photos allow allReadRoles.
+	app.Get("/uploads/territorios/*", authMiddleware.Authenticate(), authMiddleware.RequireRole(readRoles...), newProtectedUploadHandler(filepath.Join(cfg.UploadDir, "territorios")))
+	app.Get("/uploads/*", authMiddleware.Authenticate(), authMiddleware.RequireRole(allReadRoles...), newProtectedUploadHandler(cfg.UploadDir))
 
 	// API routes
 	api := app.Group("/api")
@@ -192,9 +203,6 @@ func main() {
 	// Auth protected routes
 	protected.Get("/auth/me", authHandler.GetCurrentUser)
 
-	// Read access roles for operational modules.
-	readRoles := []string{"SUPER_ADMIN", "SUPERINTENDENTE", "ANCIANO"}
-
 	// Casa routes
 	casas := protected.Group("/casas")
 	casas.Get("/", authMiddleware.RequireRole(readRoles...), casaHandler.List)
@@ -208,7 +216,7 @@ func main() {
 	// Visita routes
 	visitas := protected.Group("/visitas")
 	visitas.Get("/", authMiddleware.RequireRole("SUPER_ADMIN", "SUPERINTENDENTE", "ANCIANO", "VISITANTE"), visitaHandler.List)
-	visitas.Get("/stats", visitaHandler.GetStats)
+	visitas.Get("/stats", authMiddleware.RequireRole(readRoles...), visitaHandler.GetStats)
 	visitas.Get("/:id", authMiddleware.RequireRole("SUPER_ADMIN", "SUPERINTENDENTE", "ANCIANO", "VISITANTE"), visitaHandler.GetByID)
 	visitas.Post("/", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"), visitaHandler.Create)
 	visitas.Put("/:id", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"), visitaHandler.Update)
@@ -253,6 +261,7 @@ func main() {
 	territorios.Post("/upload", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"), territorioHandler.Upload)
 	territorios.Get("/:id", authMiddleware.RequireRole(readRoles...), territorioHandler.GetByID)
 	territorios.Get("/:id/descargar", authMiddleware.RequireRole(readRoles...), territorioHandler.Download)
+	territorios.Get("/:id/previsualizar", authMiddleware.RequireRole(readRoles...), territorioHandler.Preview)
 	territorios.Delete("/:id", authMiddleware.RequireRole("SUPERINTENDENTE", "SUPER_ADMIN"), territorioHandler.Delete)
 
 	// Semana routes
@@ -332,6 +341,51 @@ func main() {
 	log.Printf("Starting server on %s", addr)
 	if err := app.Listen(addr); err != nil {
 		log.Fatalf("Failed to start server: %v", err)
+	}
+}
+
+// newProtectedUploadHandler serves files strictly within uploadDir with
+// private caching, symlink containment, and path-traversal protection.
+func newProtectedUploadHandler(uploadDir string) fiber.Handler {
+	absRoot, err := filepath.Abs(uploadDir)
+	if err != nil {
+		absRoot = filepath.Clean(uploadDir)
+	}
+	if resolvedRoot, err := filepath.EvalSymlinks(absRoot); err == nil {
+		absRoot = resolvedRoot
+	}
+	rootPrefix := absRoot + string(os.PathSeparator)
+
+	return func(c *fiber.Ctx) error {
+		relPath := c.Params("*")
+		if relPath == "" || strings.Contains(relPath, "\x00") {
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid_path"})
+		}
+
+		target := filepath.Clean(filepath.Join(absRoot, relPath))
+		if target != absRoot && !strings.HasPrefix(target, rootPrefix) {
+			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "forbidden"})
+		}
+
+		info, err := os.Stat(target)
+		if err != nil {
+			if os.IsNotExist(err) {
+				return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "not_found"})
+			}
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "internal_error"})
+		}
+		if info.IsDir() {
+			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "forbidden"})
+		}
+
+		resolvedTarget, err := filepath.EvalSymlinks(target)
+		if err != nil || !strings.HasPrefix(resolvedTarget, rootPrefix) {
+			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "forbidden"})
+		}
+
+		c.Set("Cache-Control", "private, max-age=300")
+		c.Set("X-Content-Type-Options", "nosniff")
+		return c.SendFile(resolvedTarget)
 	}
 }
 

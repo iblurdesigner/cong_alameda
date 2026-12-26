@@ -101,10 +101,15 @@ func (m *AuthMiddleware) RequireRole(roles ...string) fiber.Handler {
 // CORSMiddleware handles CORS
 func CORSMiddleware(allowedOrigins string) fiber.Handler {
 	return func(c *fiber.Ctx) error {
-		c.Set("Access-Control-Allow-Origin", allowedOrigins)
+		origin := strings.TrimSpace(allowedOrigins)
+		if origin != "" {
+			c.Set("Access-Control-Allow-Origin", origin)
+			if origin != "*" {
+				c.Set("Access-Control-Allow-Credentials", "true")
+			}
+		}
 		c.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		c.Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
-		c.Set("Access-Control-Allow-Credentials", "true")
 
 		if c.Method() == "OPTIONS" {
 			return c.SendStatus(fiber.StatusNoContent)

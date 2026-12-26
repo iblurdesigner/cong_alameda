@@ -339,6 +339,14 @@ func (h *CasaHandler) UploadFoto(c *fiber.Ctx) error {
 		})
 	}
 
+	const maxCasaFotoSize = 10 * 1024 * 1024 // 10MB
+	if file.Size > maxCasaFotoSize {
+		return c.Status(fiber.StatusBadRequest).JSON(dto.ErrorResponse{
+			Error:   "file_too_large",
+			Message: "La imagen excede el tamaño máximo de 10MB",
+		})
+	}
+
 	// Validate actual file content (not just the client-provided Content-Type)
 	ext, err := detectImageExtension(file)
 	if err != nil {

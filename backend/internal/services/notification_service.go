@@ -221,10 +221,25 @@ func (s *NotificationService) sendEmail(to, subject, body string) error {
 		return nil
 	}
 
+	cleanTo, err := validateEmailAddress(to)
+	if err != nil {
+		return err
+	}
+	cleanFrom, err := validateEmailAddress(s.emailConfig.FromEmail)
+	if err != nil {
+		return err
+	}
+	if err := validateEmailHeaderValue("From", s.fromName); err != nil {
+		return err
+	}
+	if err := validateEmailHeaderValue("Subject", subject); err != nil {
+		return err
+	}
+
 	// Construct email headers
 	headers := make(map[string]string)
-	headers["From"] = fmt.Sprintf("%s <%s>", s.fromName, s.emailConfig.FromEmail)
-	headers["To"] = to
+	headers["From"] = fmt.Sprintf("%s <%s>", s.fromName, cleanFrom)
+	headers["To"] = cleanTo
 	headers["Subject"] = subject
 	headers["MIME-Version"] = "1.0"
 	headers["Content-Type"] = "text/plain; charset=UTF-8"
@@ -242,13 +257,13 @@ func (s *NotificationService) sendEmail(to, subject, body string) error {
 
 	auth := smtp.PlainAuth("", s.emailConfig.SMTPUsername, s.emailConfig.SMTPPassword, s.emailConfig.SMTPHost)
 
-	err := smtp.SendMail(addr, auth, s.emailConfig.FromEmail, []string{to}, []byte(msg.String()))
+	err = smtp.SendMail(addr, auth, cleanFrom, []string{cleanTo}, []byte(msg.String()))
 	if err != nil {
-		log.Printf("[NOTIFICATION] Failed to send email to %s: %v", to, err)
+		log.Printf("[NOTIFICATION] Failed to send email to %s: %v", cleanTo, err)
 		return fmt.Errorf("failed to send email: %w", err)
 	}
 
-	log.Printf("[NOTIFICATION] Email sent successfully to %s", to)
+	log.Printf("[NOTIFICATION] Email sent successfully to %s", cleanTo)
 	return nil
 }
 

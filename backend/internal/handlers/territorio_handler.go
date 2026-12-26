@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"mime"
 	"os"
 	"path/filepath"
 
@@ -186,47 +187,28 @@ func (h *TerritorioHandler) Preview(c *fiber.Ctx) error {
 		}
 	}
 
-	// Search for any PDF files
-	if matches, err := filepath.Glob("/app/uploads/territorios/**/*.pdf"); err == nil && len(matches) > 0 {
-		fmt.Printf("[PREVIEW] Found PDF files: %v\n", matches)
-	} else if err != nil {
-		fmt.Printf("[PREVIEW] Glob error: %v\n", err)
+	// Check if file exists (reject missing files without unsafe glob fallback)
+	info, err := os.Stat(territorio.ArchivoPDF)
+	if err != nil {
+		if os.IsNotExist(err) {
+			log.Printf("[PREVIEW] Archivo no encontrado: %s", territorio.ArchivoPDF)
+			return c.Status(fiber.StatusNotFound).JSON(dto.ErrorResponse{Error: "Archivo no encontrado en el servidor"})
+		}
+		log.Printf("[PREVIEW] Error accessing file %s: %v", territorio.ArchivoPDF, err)
+		return c.Status(fiber.StatusInternalServerError).JSON(dto.ErrorResponse{Error: "Error al acceder al archivo"})
 	}
 
-	// Check if file exists
-	if _, err := os.Stat(territorio.ArchivoPDF); os.IsNotExist(err) {
-		// Try to find it with different paths
-		filename := filepath.Base(territorio.ArchivoPDF)
-
-		// Search for the file by name in various directories
-		searchPaths := []string{
-			"/app/uploads",
-			"./uploads",
-			".",
-		}
-
-		for _, searchDir := range searchPaths {
-			if matches, err := filepath.Glob(searchDir + "/**/*" + filename); err == nil && len(matches) > 0 {
-				for _, match := range matches {
-					fmt.Printf("[PREVIEW] Found file by pattern at: %s\n", match)
-					c.Set("Content-Type", "application/pdf")
-					return c.SendFile(match)
-				}
-			}
-		}
-
-		fmt.Printf("[PREVIEW] Archivo no encontrado: %s\n", territorio.ArchivoPDF)
-		return c.Status(fiber.StatusNotFound).JSON(dto.ErrorResponse{Error: "Archivo no encontrado en el servidor"})
+	// Set safe headers for PDF display
+	safeName := filepath.Base(territorio.NombreOriginal)
+	if disposition := mime.FormatMediaType("inline", map[string]string{"filename": safeName}); disposition != "" {
+		c.Set("Content-Disposition", disposition)
+	} else {
+		c.Set("Content-Disposition", "inline")
 	}
-
-	// Set proper headers for PDF display
 	c.Set("Content-Type", "application/pdf")
-	c.Set("Content-Disposition", "inline; filename=\""+territorio.NombreOriginal+"\"")
-	c.Set("Content-Length", fmt.Sprintf("%d", func() int64 {
-		info, _ := os.Stat(territorio.ArchivoPDF)
-		return info.Size()
-	}()))
-	c.Set("Cache-Control", "public, max-age=3600")
+	c.Set("Content-Length", fmt.Sprintf("%d", info.Size()))
+	c.Set("Cache-Control", "private, max-age=300")
+	c.Set("X-Content-Type-Options", "nosniff")
 
 	return c.SendFile(territorio.ArchivoPDF)
 }

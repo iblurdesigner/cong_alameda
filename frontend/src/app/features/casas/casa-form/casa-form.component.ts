@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { CasaService, Casa } from '../../../core/services/casa.service';
 import { AuthService } from '../../../core/services/auth.service';
+import { AuthMediaService } from '../../../core/services/auth-media.service';
 
 @Component({
   selector: 'app-casa-form',
@@ -181,6 +182,8 @@ export class CasaFormComponent implements OnInit {
   private casaId: string | null = null;
   private selectedFile: File | null = null;
   
+  private readonly authMedia = inject(AuthMediaService);
+
   ngOnInit() {
     this.formData.persona_registra = this.authService.currentUser()?.nombre || '';
     this.casaId = this.route.snapshot.paramMap.get('id');
@@ -190,9 +193,12 @@ export class CasaFormComponent implements OnInit {
       this.casaService.getCasa(this.casaId).subscribe({
         next: (casa: Casa) => {
           this.formData = { ...casa };
-          // Si tiene foto, mostrarla
+          // Si tiene foto, cargarla autenticada como blob URL
           if (casa.foto_url) {
-            this.previewUrl.set(casa.foto_url);
+            this.authMedia.getObjectUrl(casa.foto_url).subscribe({
+              next: (objectUrl) => this.previewUrl.set(objectUrl),
+              error: () => this.previewUrl.set(null),
+            });
           }
         },
         error: () => {
