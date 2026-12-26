@@ -127,6 +127,12 @@ export const routes: Routes = [
     canActivate: [authGuard, roleGuard],
     data: { roles: OPERATIONAL_ROLES }
   },
+  {
+    path: 'asignaciones/discursos-publicos',
+    loadComponent: () => import('./features/asignaciones/discursos-publicos/discursos-publicos.component').then(m => m.DiscursosPublicosComponent),
+    canActivate: [authGuard, roleGuard],
+    data: { roles: OPERATIONAL_ROLES }
+  },
   // ====== Backoffice: Directorio de Publicadores y Gestión de Usuarios ======
   {
     path: 'publicadores',

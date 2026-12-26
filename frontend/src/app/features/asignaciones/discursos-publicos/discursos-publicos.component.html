@@ -1,0 +1,352 @@
+<div class="discursos-layout">
+  <!-- Header -->
+  <header class="top-header">
+    <div class="header-main">
+      <div class="title-section">
+        <div class="icon-badge">
+          <span class="material-symbols-outlined">record_voice_over</span>
+        </div>
+        <div>
+          <h1>Discursos Públicos</h1>
+          <p class="subtitle">Registro de discursos de hermanos que vienen a la congregación y de los que salen</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        @if (canCreateOrEdit()) {
+          <button class="pill-btn btn-primary" (click)="openCreateModal()">
+            <span class="material-symbols-outlined icon">add</span>
+            <span>Registrar Discurso</span>
+          </button>
+        }
+      </div>
+    </div>
+
+    <!-- Subtabs within Asignaciones -->
+    <div class="nav-subtabs">
+      <a routerLink="/asignaciones" class="subtab-item">
+        <span class="material-symbols-outlined">assignment</span>
+        <span>Funciones de Reunión</span>
+      </a>
+      <a routerLink="/asignaciones/vida-y-ministerio" class="subtab-item">
+        <span class="material-symbols-outlined">menu_book</span>
+        <span>Vida y Ministerio</span>
+      </a>
+      <a routerLink="/asignaciones/discursos-publicos" class="subtab-item active">
+        <span class="material-symbols-outlined">record_voice_over</span>
+        <span>Discursos Públicos</span>
+      </a>
+    </div>
+  </header>
+
+  <!-- Toast feedback -->
+  @if (statusMessage()) {
+    <div class="status-toast" [class.error]="statusMessage()!.type === 'error'">
+      <span class="material-symbols-outlined">
+        {{ statusMessage()!.type === 'success' ? 'check_circle' : 'error' }}
+      </span>
+      <span>{{ statusMessage()!.text }}</span>
+    </div>
+  }
+
+  <main class="content-area">
+    <!-- Filter & Search Toolbar -->
+    <div class="toolbar">
+      <div class="filter-pills" role="tablist" aria-label="Filtrar discursos por tipo">
+        <button
+          type="button"
+          class="filter-pill"
+          [class.active]="filtroTipo() === 'todos'"
+          (click)="filtroTipo.set('todos')"
+        >
+          Todos ({{ discursos().length }})
+        </button>
+        <button
+          type="button"
+          class="filter-pill"
+          [class.active]="filtroTipo() === 'entrante'"
+          (click)="filtroTipo.set('entrante')"
+        >
+          <span class="material-symbols-outlined">south_west</span>
+          Vienen ({{ entrantesCount() }})
+        </button>
+        <button
+          type="button"
+          class="filter-pill"
+          [class.active]="filtroTipo() === 'saliente'"
+          (click)="filtroTipo.set('saliente')"
+        >
+          <span class="material-symbols-outlined">north_east</span>
+          Salen ({{ salientesCount() }})
+        </button>
+      </div>
+
+      <div class="search-box">
+        <span class="material-symbols-outlined">search</span>
+        <input
+          type="text"
+          placeholder="Buscar por título, bosquejo, canción, orador..."
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchQuery.set($event)"
+        />
+      </div>
+    </div>
+
+    <!-- Loading -->
+    @if (loading()) {
+      <div class="loading-state">
+        <span class="material-symbols-outlined spin">progress_activity</span>
+        <span>Cargando discursos públicos...</span>
+      </div>
+    } @else if (listaFiltrada().length === 0) {
+      <div class="empty-state">
+        <span class="material-symbols-outlined">record_voice_over</span>
+        <h3>No hay discursos registrados</h3>
+        <p>Agrega los discursos públicos de hermanos entrantes o salientes.</p>
+        @if (canCreateOrEdit()) {
+          <button class="pill-btn btn-primary" (click)="openCreateModal()">
+            <span class="material-symbols-outlined icon">add</span>
+            <span>Registrar el primero</span>
+          </button>
+        }
+      </div>
+    } @else {
+      <div class="table-card">
+        <div class="table-responsive">
+          <table class="discursos-table">
+            <thead>
+              <tr>
+                <th>Tipo</th>
+                <th>Fecha</th>
+                <th>N.º Bosquejo</th>
+                <th>Título del discurso</th>
+                <th>Canción</th>
+                <th>Orador / Congregación</th>
+                @if (canCreateOrEdit()) {
+                  <th class="actions-col">Acciones</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of listaFiltrada(); track item.id) {
+                <tr>
+                  <td>
+                    <span class="tipo-badge" [class.entrante]="item.tipo === 'entrante'" [class.saliente]="item.tipo === 'saliente'">
+                      <span class="material-symbols-outlined">
+                        {{ item.tipo === 'entrante' ? 'south_west' : 'north_east' }}
+                      </span>
+                      {{ item.tipo === 'entrante' ? 'Entrante' : 'Saliente' }}
+                    </span>
+                  </td>
+                  <td class="cell-fecha">{{ formatFecha(item.fecha) }}</td>
+                  <td class="cell-bosquejo">
+                    @if (item.numero_bosquejo) {
+                      <span class="bosquejo-pill">#{{ item.numero_bosquejo }}</span>
+                    } @else {
+                      <span class="muted">—</span>
+                    }
+                  </td>
+                  <td class="cell-titulo">
+                    <span class="titulo-text">{{ item.titulo }}</span>
+                  </td>
+                  <td class="cell-cancion">
+                    @if (item.cancion) {
+                      <span class="cancion-pill">
+                        <span class="material-symbols-outlined">music_note</span>
+                        {{ item.cancion }}
+                      </span>
+                    } @else {
+                      <span class="muted">—</span>
+                    }
+                  </td>
+                  <td class="cell-orador">
+                    @if (item.orador || item.congregacion) {
+                      <div class="orador-info">
+                        @if (item.orador) {
+                          <span class="orador-name">{{ item.orador }}</span>
+                        }
+                        @if (item.congregacion) {
+                          <span class="congregacion-name">{{ item.congregacion }}</span>
+                        }
+                      </div>
+                    } @else {
+                      <span class="muted">—</span>
+                    }
+                  </td>
+                  @if (canCreateOrEdit()) {
+                    <td class="actions-col">
+                      <div class="row-actions">
+                        <button
+                          type="button"
+                          class="icon-btn"
+                          title="Editar discurso"
+                          (click)="openEditModal(item)"
+                        >
+                          <span class="material-symbols-outlined">edit</span>
+                        </button>
+                        @if (canDelete()) {
+                          <button
+                            type="button"
+                            class="icon-btn danger"
+                            title="Eliminar discurso"
+                            (click)="deleteDiscurso(item)"
+                          >
+                            <span class="material-symbols-outlined">delete</span>
+                          </button>
+                        }
+                      </div>
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    }
+  </main>
+
+  <!-- Create / Edit Modal -->
+  @if (showModal()) {
+    <div class="modal-overlay" (click)="closeModal()">
+      <div class="modal-box" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <h2>{{ editingId() ? 'Editar Discurso Público' : 'Registrar Discurso Público' }}</h2>
+          <button type="button" class="close-btn" (click)="closeModal()">
+            <span class="material-symbols-outlined">close</span>
+          </button>
+        </div>
+
+        <form class="modal-body" (ngSubmit)="saveDiscurso()">
+          @if (formError()) {
+            <div class="form-error">{{ formError() }}</div>
+          }
+
+          <div class="tipo-selector">
+            <button
+              type="button"
+              class="tipo-option"
+              [class.selected]="form.tipo === 'entrante'"
+              (click)="form.tipo = 'entrante'"
+            >
+              <span class="material-symbols-outlined">south_west</span>
+              <span>Viene a la congregación</span>
+            </button>
+            <button
+              type="button"
+              class="tipo-option"
+              [class.selected]="form.tipo === 'saliente'"
+              (click)="form.tipo = 'saliente'"
+            >
+              <span class="material-symbols-outlined">north_east</span>
+              <span>Sale a otra congregación</span>
+            </button>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="discurso-fecha">Fecha del discurso *</label>
+              <input
+                id="discurso-fecha"
+                name="fecha"
+                type="date"
+                required
+                [(ngModel)]="form.fecha"
+                class="form-input"
+              />
+            </div>
+
+            <div class="form-group">
+              <label for="discurso-bosquejo">Número de bosquejo</label>
+              <input
+                id="discurso-bosquejo"
+                name="numero_bosquejo"
+                type="text"
+                placeholder="Ej: 142"
+                [(ngModel)]="form.numero_bosquejo"
+                class="form-input"
+              />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="discurso-titulo">Título del discurso *</label>
+            <input
+              id="discurso-titulo"
+              name="titulo"
+              type="text"
+              required
+              placeholder="Título del discurso público"
+              [(ngModel)]="form.titulo"
+              class="form-input"
+            />
+          </div>
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="discurso-cancion">Canción</label>
+              <input
+                id="discurso-cancion"
+                name="cancion"
+                type="text"
+                placeholder="Ej: 45"
+                [(ngModel)]="form.cancion"
+                class="form-input"
+              />
+            </div>
+
+            <div class="form-group">
+              <label for="discurso-orador">Orador (opcional)</label>
+              <input
+                id="discurso-orador"
+                name="orador"
+                type="text"
+                placeholder="Nombre del hermano"
+                [(ngModel)]="form.orador"
+                class="form-input"
+              />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="discurso-congregacion">
+              {{ form.tipo === 'entrante' ? 'Congregación de origen (opcional)' : 'Congregación destino (opcional)' }}
+            </label>
+            <input
+              id="discurso-congregacion"
+              name="congregacion"
+              type="text"
+              placeholder="Nombre de la congregación"
+              [(ngModel)]="form.congregacion"
+              class="form-input"
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="discurso-observaciones">Observaciones (opcional)</label>
+            <textarea
+              id="discurso-observaciones"
+              name="observaciones"
+              rows="2"
+              placeholder="Notas adicionales..."
+              [(ngModel)]="form.observaciones"
+              class="form-input"
+            ></textarea>
+          </div>
+
+          <div class="modal-footer">
+            <button type="button" class="pill-btn btn-secondary" (click)="closeModal()">Cancelar</button>
+            <button type="submit" class="pill-btn btn-primary" [disabled]="saving()">
+              @if (saving()) {
+                <span class="material-symbols-outlined spin">progress_activity</span>
+                <span>Guardando...</span>
+              } @else {
+                <span>{{ editingId() ? 'Guardar cambios' : 'Registrar' }}</span>
+              }
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  }
+</div>

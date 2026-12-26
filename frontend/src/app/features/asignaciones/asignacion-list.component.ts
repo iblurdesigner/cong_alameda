@@ -33,6 +33,10 @@ import { forkJoin, Observable } from 'rxjs';
             <span class="material-symbols-outlined icon">menu_book</span>
             <span>Vida y Ministerio</span>
           </a>
+          <a routerLink="/asignaciones/discursos-publicos" class="pill-btn btn-secondary" style="text-decoration: none;">
+            <span class="material-symbols-outlined icon">record_voice_over</span>
+            <span>Discursos Públicos</span>
+          </a>
           <button class="pill-btn btn-secondary" (click)="openPdfExportModal()">
             <span class="material-symbols-outlined icon">picture_as_pdf</span>
             <span>Exportar PDF</span>

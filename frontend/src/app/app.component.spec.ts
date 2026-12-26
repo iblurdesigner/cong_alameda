@@ -68,6 +68,7 @@ describe('AppComponent menu visibility by role', () => {
     expect(text).not.toContain('Grupos');
     expect(text).not.toContain('Territorios');
     expect(text).not.toContain('Vida y Ministerio');
+    expect(text).not.toContain('Discursos Públicos');
     expect(text).not.toContain('Publicadores');
     expect(text).not.toContain('Usuarios');
   });
@@ -77,6 +78,7 @@ describe('AppComponent menu visibility by role', () => {
 
     expect(text).toContain('Casas');
     expect(text).toContain('Grupos');
+    expect(text).toContain('Discursos Públicos');
     expect(text).toContain('Publicadores');
     expect(text).not.toContain('Usuarios');
   });

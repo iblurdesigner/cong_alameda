@@ -150,6 +150,11 @@ func main() {
 	publicadorService := services.NewPublicadorService(publicadorRepo)
 	publicadorHandler := handlers.NewPublicadorHandler(publicadorService)
 
+	// Initialize DiscursoPublico repo, service, handler
+	discursoPublicoRepo := repositories.NewDiscursoPublicoRepository(db.Pool)
+	discursoPublicoService := services.NewDiscursoPublicoService(discursoPublicoRepo)
+	discursoPublicoHandler := handlers.NewDiscursoPublicoHandler(discursoPublicoService)
+
 	// Initialize middleware
 	authMiddleware := middleware.NewAuthMiddleware(jwtManager, userService)
 
@@ -325,6 +330,14 @@ func main() {
 	publicadoresVyM.Post("/", authMiddleware.RequireRole("SUPER_ADMIN", "SUPERINTENDENTE"), publicadorVyMHandler.Add)
 	publicadoresVyM.Put("/:id", authMiddleware.RequireRole("SUPER_ADMIN", "SUPERINTENDENTE"), publicadorVyMHandler.Update)
 	publicadoresVyM.Delete("/:id", authMiddleware.RequireRole("SUPER_ADMIN", "SUPERINTENDENTE"), publicadorVyMHandler.Delete)
+
+	// ====== DISCURSOS PUBLICOS ROUTES ======
+	discursosPublicos := protected.Group("/discursos-publicos")
+	discursosPublicos.Get("/", authMiddleware.RequireRole(readRoles...), discursoPublicoHandler.List)
+	discursosPublicos.Get("/:id", authMiddleware.RequireRole(readRoles...), discursoPublicoHandler.GetByID)
+	discursosPublicos.Post("/", authMiddleware.RequireRole("SUPER_ADMIN", "SUPERINTENDENTE", "ANCIANO"), discursoPublicoHandler.Create)
+	discursosPublicos.Put("/:id", authMiddleware.RequireRole("SUPER_ADMIN", "SUPERINTENDENTE", "ANCIANO"), discursoPublicoHandler.Update)
+	discursosPublicos.Delete("/:id", authMiddleware.RequireRole("SUPER_ADMIN", "SUPERINTENDENTE"), discursoPublicoHandler.Delete)
 
 	// Graceful shutdown
 	c := make(chan os.Signal, 1)

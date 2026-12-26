@@ -105,6 +105,12 @@ import { ThemeService } from './core/services/theme.service';
                   <span>Vida y Ministerio</span>
                 </a>
               </li>
+              <li>
+                <a routerLink="/asignaciones/discursos-publicos" routerLinkActive="active" (click)="closeSidebarOnMobile()">
+                  <span class="material-symbols-outlined icon">record_voice_over</span>
+                  <span>Discursos Públicos</span>
+                </a>
+              </li>
             }
             <!-- Backoffice - Administración -->
             @if (authService.isSuperAdmin() || authService.isSuperintendente() || authService.isAnciano()) {

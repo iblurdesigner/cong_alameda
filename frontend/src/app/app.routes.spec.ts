@@ -23,6 +23,7 @@ describe('app.routes role metadata', () => {
       'asignaciones/semana/:id',
       'asignaciones/vida-y-ministerio',
       'asignaciones/publicadores-vym',
+      'asignaciones/discursos-publicos',
       'publicadores'
     ];
 
