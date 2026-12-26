@@ -1,23 +1,45 @@
 package handlers
 
 import (
+	"context"
+
 	"github.com/gofiber/fiber/v2"
 	"github.com/google/uuid"
 
 	"cong-alameda-backend/internal/dto"
 	"cong-alameda-backend/internal/models"
 	"cong-alameda-backend/internal/repositories"
-	"cong-alameda-backend/internal/services"
 )
 
 type UserHandler struct {
-	userService *services.UserService
+	userService userHandlerUserService
 }
 
-func NewUserHandler(userService *services.UserService) *UserHandler {
+type userHandlerUserService interface {
+	List(ctx context.Context, rol *models.Rol, activo *bool) ([]*models.User, error)
+	GetVisitantes(ctx context.Context) ([]*models.User, error)
+	GetByID(ctx context.Context, id uuid.UUID) (*models.User, error)
+	Create(ctx context.Context, user *models.User) error
+	Update(ctx context.Context, id uuid.UUID, updates map[string]interface{}) (*models.User, error)
+	Delete(ctx context.Context, id uuid.UUID) error
+}
+
+func NewUserHandler(userService userHandlerUserService) *UserHandler {
 	return &UserHandler{
 		userService: userService,
 	}
+}
+
+// callerRole returns the role stored in the request context by the auth middleware.
+func callerRole(c *fiber.Ctx) string {
+	rol, _ := c.Locals("user_rol").(string)
+	return rol
+}
+
+// callerID returns the authenticated user ID stored in the request context.
+func callerID(c *fiber.Ctx) string {
+	id, _ := c.Locals("user_id").(string)
+	return id
 }
 
 // List returns all users
@@ -132,6 +154,13 @@ func (h *UserHandler) Create(c *fiber.Ctx) error {
 		Activo:   true,
 	}
 
+	if rol == models.RolSuperAdmin && callerRole(c) != string(models.RolSuperAdmin) {
+		return c.Status(fiber.StatusForbidden).JSON(dto.ErrorResponse{
+			Error:   "forbidden",
+			Message: "Solo un SUPER_ADMIN puede crear usuarios SUPER_ADMIN",
+		})
+	}
+
 	if err := h.userService.Create(c.Context(), user); err != nil {
 		if err == repositories.ErrUserEmailExists {
 			return c.Status(fiber.StatusConflict).JSON(dto.ErrorResponse{
@@ -166,6 +195,41 @@ func (h *UserHandler) Update(c *fiber.Ctx) error {
 			Error:   "bad_request",
 			Message: "Datos inválidos",
 		})
+	}
+
+	caller := callerRole(c)
+	if id.String() == callerID(c) && req.Activo != nil && !*req.Activo {
+		return c.Status(fiber.StatusForbidden).JSON(dto.ErrorResponse{
+			Error:   "forbidden",
+			Message: "No puedes desactivar tu propia cuenta",
+		})
+	}
+	if req.Rol != nil && caller != string(models.RolSuperAdmin) {
+		return c.Status(fiber.StatusForbidden).JSON(dto.ErrorResponse{
+			Error:   "forbidden",
+			Message: "Solo un SUPER_ADMIN puede cambiar roles",
+		})
+	}
+	if caller != string(models.RolSuperAdmin) {
+		target, err := h.userService.GetByID(c.Context(), id)
+		if err != nil {
+			if err == repositories.ErrUserNotFound {
+				return c.Status(fiber.StatusNotFound).JSON(dto.ErrorResponse{
+					Error:   "not_found",
+					Message: "Usuario no encontrado",
+				})
+			}
+			return c.Status(fiber.StatusInternalServerError).JSON(dto.ErrorResponse{
+				Error:   "internal_error",
+				Message: "Error al obtener usuario",
+			})
+		}
+		if target.Rol == models.RolSuperAdmin {
+			return c.Status(fiber.StatusForbidden).JSON(dto.ErrorResponse{
+				Error:   "forbidden",
+				Message: "No tienes permiso para modificar a un SUPER_ADMIN",
+			})
+		}
 	}
 
 	updates := make(map[string]interface{})
@@ -228,6 +292,34 @@ func (h *UserHandler) Delete(c *fiber.Ctx) error {
 			Error:   "invalid_id",
 			Message: "ID de usuario inválido",
 		})
+	}
+
+	if id.String() == callerID(c) {
+		return c.Status(fiber.StatusForbidden).JSON(dto.ErrorResponse{
+			Error:   "forbidden",
+			Message: "No puedes eliminar tu propia cuenta",
+		})
+	}
+	if callerRole(c) != string(models.RolSuperAdmin) {
+		target, err := h.userService.GetByID(c.Context(), id)
+		if err != nil {
+			if err == repositories.ErrUserNotFound {
+				return c.Status(fiber.StatusNotFound).JSON(dto.ErrorResponse{
+					Error:   "not_found",
+					Message: "Usuario no encontrado",
+				})
+			}
+			return c.Status(fiber.StatusInternalServerError).JSON(dto.ErrorResponse{
+				Error:   "internal_error",
+				Message: "Error al obtener usuario",
+			})
+		}
+		if target.Rol == models.RolSuperAdmin {
+			return c.Status(fiber.StatusForbidden).JSON(dto.ErrorResponse{
+				Error:   "forbidden",
+				Message: "No tienes permiso para eliminar a un SUPER_ADMIN",
+			})
+		}
 	}
 
 	if err := h.userService.Delete(c.Context(), id); err != nil {
